@@ -69,7 +69,7 @@ export default function RecuperarSenhaForm() {
 
   return (
     <>
-      <LogoRiseFit className="!justify-start" />
+      <LogoRiseFit className="justify-start!" />
 
       <h1 className="mt-6 text-2xl font-extrabold text-dark sm:text-3xl">
         Esqueceu sua senha?

@@ -733,3 +733,46 @@ export async function excluirComentarioAPI(
         }
     );
 }
+
+export interface AvaliacaoResumoItem {
+    nota: number;
+}
+
+export function calcularEstatisticasAvaliacao(
+    avaliacoes: AvaliacaoResumoItem[],
+    fallbackMedia = 0,
+    fallbackTotal = 0,
+): {
+    totalAvaliacoes: number;
+    mediaNotas: number;
+    mediaFormatada: string;
+    rotuloTotal: string;
+} {
+    const temLista = Array.isArray(avaliacoes) && avaliacoes.length > 0;
+
+    const totalAvaliacoes = temLista
+        ? avaliacoes.length
+        : Math.max(0, fallbackTotal);
+
+    const somaNotas = temLista
+        ? avaliacoes.reduce((acc, item) => acc + Number(item.nota || 0), 0)
+        : 0;
+
+    const mediaNotas =
+        totalAvaliacoes > 0
+            ? temLista
+                ? somaNotas / totalAvaliacoes
+                : Math.max(0, fallbackMedia)
+            : 0;
+
+    const mediaFormatada = mediaNotas.toFixed(1).replace(".", ",");
+    const rotuloTotal =
+        totalAvaliacoes === 1 ? "1 avaliação" : `${totalAvaliacoes} avaliações`;
+
+    return {
+        totalAvaliacoes,
+        mediaNotas,
+        mediaFormatada,
+        rotuloTotal,
+    };
+}

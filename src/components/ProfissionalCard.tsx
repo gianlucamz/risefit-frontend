@@ -3,9 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import type { Profissional } from "@/services/api";
+import {
+  calcularEstatisticasAvaliacao,
+  type Profissional,
+} from "@/services/api";
 
-export default function ProfissionalCard({ profissional }: { profissional: Profissional }) {
+export default function ProfissionalCard({
+  profissional,
+}: {
+  profissional: Profissional;
+}) {
   const [fotoFalhou, setFotoFalhou] = useState(false);
 
   const mostrarIniciais = fotoFalhou || !profissional.foto;
@@ -14,6 +21,12 @@ export default function ProfissionalCard({ profissional }: { profissional: Profi
     .map((parte) => parte[0])
     .slice(0, 2)
     .join("");
+
+  const { mediaFormatada, rotuloTotal } = calcularEstatisticasAvaliacao(
+    [],
+    profissional.mediaNotas ?? 0,
+    profissional.totalAvaliacoes ?? 0,
+  );
 
   return (
     <article className="flex flex-col bg-white pb-2.5 lg:h-115.5">
@@ -37,22 +50,31 @@ export default function ProfissionalCard({ profissional }: { profissional: Profi
       </div>
 
       <div className="flex flex-1 flex-col px-5 lg:px-0">
-        <h3 className="mt-6 text-[26px] font-semibold leading-none text-black lg:ml-5.25 lg:mt-6 lg:text-[30px]">
+        <h3 className="mt-5 text-[26px] leading-none font-semibold text-black lg:mt-5 lg:ml-5.25 lg:text-[30px]">
           {profissional.nome}
         </h3>
 
-        <p className="mt-4.25 text-xs font-semibold uppercase tracking-wide text-brand lg:ml-5.5">
+        <div className="mt-2 flex items-center gap-1.5 text-xs lg:ml-5.5">
+          <span className="text-sm leading-none text-brand" aria-hidden="true">
+            ★
+          </span>
+          <span className="font-bold text-dark">{mediaFormatada}</span>
+          <span className="font-medium text-gray-500">({rotuloTotal})</span>
+        </div>
+
+        <p className="mt-3 text-xs font-semibold tracking-wide text-brand uppercase lg:ml-5.5">
           {profissional.perfil.cargo}
         </p>
 
-        <p className="mt-4.5 text-sm leading-4.75 text-black lg:ml-6.25 lg:mr-3.5">
+        <p className="mt-3.5 text-sm leading-4.75 text-black lg:mr-3.5 lg:ml-6.25">
           {profissional.descricao}
         </p>
+
         <ul className="mt-6 flex flex-wrap justify-center gap-x-3 gap-y-2 lg:mt-auto lg:pb-3.5">
           {profissional.especialidades.map((especialidade) => (
             <li
               key={especialidade}
-              className="flex h-5.5 min-w-19 items-center justify-center whitespace-nowrap rounded-full border border-black px-2.5 text-xs text-black"
+              className="flex h-5.5 min-w-19 items-center justify-center rounded-full border border-black px-2.5 text-xs whitespace-nowrap text-black"
             >
               {especialidade}
             </li>

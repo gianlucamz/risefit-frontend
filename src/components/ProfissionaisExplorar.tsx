@@ -128,7 +128,7 @@ export default function ProfissionaisExplorar({
     <>
       {/* ---------- SEU OBJETIVO ---------- */}
       <section className="border-b border-gray-200 bg-white">
-        <div className="mx-auto grid max-w-[1440px] items-center gap-8 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-14 lg:px-14 lg:py-14">
+        <div className="mx-auto grid max-w-360 items-center gap-8 px-6 py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-14 lg:px-14 lg:py-14">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-brand">Seu objetivo</p>
             <h2 className="mt-2 text-3xl font-extrabold text-dark">Qual é o seu objetivo?</h2>
@@ -147,7 +147,7 @@ export default function ProfissionaisExplorar({
                   type="button"
                   aria-pressed={ativo}
                   onClick={() => setObjetivo(ativo ? null : item.id)}
-                  className={`flex h-full min-h-[112px] flex-col items-center justify-center gap-3 rounded-xl border bg-white px-3 py-4 text-center text-xs font-semibold leading-snug ${
+                  className={`flex h-full min-h-28 flex-col items-center justify-center gap-3 rounded-xl border bg-white px-3 py-4 text-center text-xs font-semibold leading-snug ${
                     ativo ? "border-brand text-brand" : "border-gray-200 text-dark"
                   }`}
                 >
@@ -160,7 +160,7 @@ export default function ProfissionaisExplorar({
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1440px] px-6 py-10 lg:px-14 lg:py-12">
+      <div className="mx-auto max-w-360 px-6 py-10 lg:px-14 lg:py-12">
         {/* ---------- BUSCA E FILTROS ---------- */}
         <div className="flex flex-col gap-1 rounded-2xl border border-gray-200 bg-white p-1.5 md:flex-row md:items-center">
           <label className="flex flex-1 items-center gap-2 px-3">
@@ -215,7 +215,7 @@ export default function ProfissionaisExplorar({
               {[1, 2, 3].map((item) => (
                 <div
                   key={item}
-                  className="h-[462px] animate-pulse rounded-xl border border-gray-200 bg-white"
+                  className="h-115.5 animate-pulse rounded-xl border border-gray-200 bg-white"
                 />
               ))}
             </div>
