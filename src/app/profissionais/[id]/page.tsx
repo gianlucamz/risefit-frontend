@@ -62,9 +62,15 @@ export default async function PerfilProfissionalPage({
 
   const profissionalIdNumerico = Number(profissional.id);
 
-  const avaliacoesComComentarioRecentes = resumoAvaliacoes.avaliacoes
-    .filter((item) => Boolean(item.comentarios?.[0]?.conteudo?.trim()))
-    .slice(0, 3);
+  const avaliacoesComComentario = resumoAvaliacoes.avaliacoes.filter((item) =>
+    Boolean(item.comentarios?.[0]?.conteudo?.trim()),
+  );
+
+  const avaliacoesComComentarioRecentes = avaliacoesComComentario.slice(0, 3);
+
+  const autoresComComentario = Array.from(
+    new Set(avaliacoesComComentario.map((item) => item.usuarioId)),
+  );
 
   async function registrarAvaliacao(formData: FormData) {
     "use server";
@@ -287,6 +293,71 @@ export default async function PerfilProfissionalPage({
                 <p className="mt-5 text-sm leading-5 text-gray-700">
                   {perfil.sobre}
                 </p>
+                <ul className="mt-8 flex flex-wrap gap-x-4 gap-y-4 text-[11px] leading-3.5 font-semibold text-dark lg:mt-16 lg:gap-x-5">
+                  <li className="flex items-center gap-2.5">
+                    <svg
+                      width="24"
+                      height="22"
+                      viewBox="0 0 28 25"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      className="shrink-0 text-brand"
+                      aria-hidden="true"
+                    >
+                      <path d="M14 23.5S1.5 16 1.5 7.8A6.3 6.3 0 0 1 14 5a6.3 6.3 0 0 1 12.5 2.8C26.5 16 14 23.5 14 23.5z" />
+                    </svg>
+                    <span>
+                      Atendimento
+                      <br />
+                      humanizado
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <svg
+                      width="21"
+                      height="24"
+                      viewBox="0 0 24 28"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      className="shrink-0 text-brand"
+                      aria-hidden="true"
+                    >
+                      <rect x="1.5" y="3" width="18" height="23.5" rx="2" />
+                      <path d="M6 10h10M6 15h10M6 20h7M21 1.5v4M19 3.5h4" />
+                    </svg>
+                    <span>
+                      Planos
+                      <br />
+                      personalizados
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <svg
+                      width="26"
+                      height="22"
+                      viewBox="0 0 30 26"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      className="shrink-0 text-brand"
+                      aria-hidden="true"
+                    >
+                      <circle cx="7" cy="5.5" r="4" />
+                      <circle cx="20" cy="5.5" r="4" />
+                      <path d="M1 20c0-4 2.7-7 6-7s6 3 6 7" />
+                      <rect x="15" y="13" width="14" height="10" rx="3" />
+                      <path d="M18.5 18h7" />
+                    </svg>
+                    <span>
+                      Acompanhamento
+                      <br />
+                      contínuo
+                    </span>
+                  </li>
+                </ul>
               </section>
 
               {/* Coluna 2: Avaliações e Comentários exclusivos deste ID */}
@@ -307,7 +378,8 @@ export default async function PerfilProfissionalPage({
                         const nomeAutor =
                           item.usuario?.nome?.trim() ||
                           `Usuário #${item.usuarioId}`;
-                        const comentarioTexto = item.comentarios?.[0]?.conteudo;
+                        const comentarioObj = item.comentarios?.[0];
+                        const comentarioTexto = comentarioObj?.conteudo;
                         const notaInt = Math.max(
                           1,
                           Math.min(5, Math.round(item.nota)),
@@ -318,31 +390,62 @@ export default async function PerfilProfissionalPage({
                             key={item.id}
                             className="border-b border-[#f0eef5] pb-3.5 last:border-b-0 last:pb-0"
                           >
-                            <div className="flex items-center gap-3">
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#efe9fe] text-xs font-bold text-brand">
-                                {obterIniciais(nomeAutor)}
-                              </span>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-3">
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#efe9fe] text-xs font-bold text-brand">
+                                  {obterIniciais(nomeAutor)}
+                                </span>
 
-                              <div>
-                                <p className="text-[13px] leading-tight font-bold text-dark">
-                                  {nomeAutor}
-                                </p>
-                                <div className="mt-1 flex items-center gap-1.5">
-                                  <span
-                                    className="inline-flex items-center gap-0.5 text-sm leading-none text-brand"
-                                    aria-label={`${item.nota} de 5 estrelas`}
-                                  >
-                                    {[1, 2, 3, 4, 5].map((estrela) => (
-                                      <span key={estrela}>
-                                        {estrela <= notaInt ? "★" : "☆"}
-                                      </span>
-                                    ))}
-                                  </span>
-                                  <span className="text-[11px] font-semibold text-gray-500">
-                                    {item.nota.toFixed(1)}
-                                  </span>
+                                <div>
+                                  <p className="text-[13px] leading-tight font-bold text-dark">
+                                    {nomeAutor}
+                                  </p>
+                                  <div className="mt-1 flex items-center gap-1.5">
+                                    <span
+                                      className="inline-flex items-center gap-0.5 text-sm leading-none text-brand"
+                                      aria-label={`${item.nota} de 5 estrelas`}
+                                    >
+                                      {[1, 2, 3, 4, 5].map((estrela) => (
+                                        <span key={estrela}>
+                                          {estrela <= notaInt ? "★" : "☆"}
+                                        </span>
+                                      ))}
+                                    </span>
+                                    <span className="text-[11px] font-semibold text-gray-500">
+                                      {item.nota.toFixed(1)}
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
+
+                              {comentarioObj && (
+                                <div
+                                  data-acoes-comentario-profissional={
+                                    profissional.id
+                                  }
+                                  data-autor-id={item.usuarioId}
+                                  data-comentario-id={comentarioObj.id}
+                                  data-comentario-texto={comentarioObj.conteudo}
+                                  data-nota={item.nota}
+                                  className="hidden items-center gap-2 text-[11px]"
+                                >
+                                  <button
+                                    type="button"
+                                    data-acao="editar"
+                                    className="cursor-pointer font-medium text-gray-500 transition-colors hover:text-brand"
+                                  >
+                                    Editar
+                                  </button>
+                                  <span className="text-gray-300">•</span>
+                                  <button
+                                    type="button"
+                                    data-acao="excluir"
+                                    className="cursor-pointer font-medium text-gray-500 transition-colors hover:text-red-600"
+                                  >
+                                    Excluir
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
                             {comentarioTexto && (
@@ -445,13 +548,16 @@ export default async function PerfilProfissionalPage({
                     </p>
                   )}
 
-                  <SessaoAvaliacaoSync profissionalId={profissional.id} />
+                  <SessaoAvaliacaoSync
+                    profissionalId={profissional.id}
+                    autoresComComentario={autoresComComentario}
+                  />
                 </form>
               </section>
             </div>
 
             {/* Coluna 3: Atendimento */}
-            <section className="m-3 rounded-xl p-4 lg:m-3 lg:mt-3 lg:mb-3 lg:px-4 lg:pt-6 lg:pb-3">
+            <section className="m-3 rounded-xl bg-[#f4effe] p-4 lg:m-3 lg:mt-3 lg:mb-3 lg:px-4 lg:pt-6 lg:pb-3">
               <div className="flex items-start gap-5">
                 <svg
                   width="30"
@@ -572,7 +678,7 @@ function LinhaAtendimento({
     <li>
       <Link
         href={href}
-        className="flex items-center gap-4 rounded-lg px-2.5 py-2.5 transition-colors lg:gap-6"
+        className="flex items-center gap-4 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-[#fbf9ff] lg:gap-6"
       >
         <span className="flex w-6 shrink-0 justify-center text-brand">
           {icone}

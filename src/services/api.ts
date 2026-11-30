@@ -709,13 +709,25 @@ export async function enviarAvaliacaoAPI(
     });
 }
 
-export async function excluirAvaliacaoAPI(
-    reviewId: number,
-    usuarioId?: number
+export async function editarComentarioAPI(
+    commentId: number,
+    payload: { usuarioId: number; conteudo: string; nota?: number }
+): Promise<{ atualizado: boolean; id: number }> {
+    return solicitarAPI<{ atualizado: boolean; id: number }>(
+        `/reviews/comments/${commentId}`,
+        {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+        }
+    );
+}
+
+export async function excluirComentarioAPI(
+    commentId: number,
+    usuarioId: number
 ): Promise<{ removido: boolean; id: number }> {
-    const query = usuarioId ? `?usuarioId=${usuarioId}` : '';
     return solicitarAPI<{ removido: boolean; id: number }>(
-        `/reviews/${reviewId}${query}`,
+        `/reviews/comments/${commentId}?usuarioId=${usuarioId}`,
         {
             method: 'DELETE',
         }
