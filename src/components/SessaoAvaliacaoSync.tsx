@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import ModalConfirmacaoAvaliacao, {
+  type TipoConfirmacaoAvaliacao,
+} from "@/components/ModalConfirmacaoAvaliacao";
 import { editarComentarioAPI, excluirComentarioAPI } from "@/services/api";
 
 interface SessaoAvaliacaoSyncProps {
@@ -12,6 +15,15 @@ export default function SessaoAvaliacaoSync({
   profissionalId,
   autoresComComentario,
 }: SessaoAvaliacaoSyncProps) {
+  const [modal, setModal] = useState<{
+    aberto: boolean;
+    tipo: TipoConfirmacaoAvaliacao;
+  }>({ aberto: false, tipo: "exclusao" });
+  const [enviando, setEnviando] = useState(false);
+
+  const acaoPendenteRef = useRef<(() => Promise<void>) | null>(null);
+  const substituicaoConfirmadaRef = useRef(false);
+
   useEffect(() => {
     let usuarioAtual: Record<string, unknown> | null = null;
 
@@ -79,7 +91,6 @@ export default function SessaoAvaliacaoSync({
 
     let comentarioEmEdicaoId: number | null = null;
 
-    // Exibe botões Editar/Excluir apenas nos comentários do usuário logado
     const acoesComentarios = document.querySelectorAll<HTMLElement>(
       `[data-acoes-comentario-profissional="${profissionalId}"]`,
     );
@@ -127,36 +138,23 @@ export default function SessaoAvaliacaoSync({
       }
 
       if (btnExcluir) {
-        const onExcluir = async () => {
-          const confirmar = window.confirm(
-            "Tem certeza que deseja excluir este comentário?",
-          );
-          if (!confirmar) return;
-
-          btnExcluir.disabled = true;
-          try {
+        const onExcluir = () => {
+          acaoPendenteRef.current = async () => {
             await excluirComentarioAPI(commentId, usuarioId);
             window.location.reload();
-          } catch (err) {
-            btnExcluir.disabled = false;
-            window.alert(
-              err instanceof Error
-                ? err.message
-                : "Não foi possível excluir o comentário.",
-            );
-          }
+          };
+          setModal({ aberto: true, tipo: "exclusao" });
         };
         btnExcluir.addEventListener("click", onExcluir);
         cleanups.push(() => btnExcluir.removeEventListener("click", onExcluir));
       }
     });
 
-    // Intercepta o envio do formulário para edição ou aviso de substituição
     if (form) {
       const onSubmit = async (e: SubmitEvent) => {
         const textoDigitado = inputComentario?.value.trim() ?? "";
 
-        // Se estiver editando um comentário existente, salva via PATCH
+        // Modo edição direta via PATCH
         if (comentarioEmEdicaoId && usuarioId > 0) {
           e.preventDefault();
           if (!textoDigitado) {
@@ -184,18 +182,24 @@ export default function SessaoAvaliacaoSync({
           return;
         }
 
-        // Se já existe comentário deste usuário neste profissional e ele está enviando um novo comentário
+        // Já confirmou a substituição no modal: deixa o form enviar normalmente
+        if (substituicaoConfirmadaRef.current) {
+          substituicaoConfirmadaRef.current = false;
+          return;
+        }
+
+        // Usuário já possui comentário nesse profissional: abre modal de substituição
         if (
           usuarioId > 0 &&
           textoDigitado.length > 0 &&
           autoresComComentario.includes(usuarioId)
         ) {
-          const prosseguir = window.confirm(
-            "Você já possui um comentário para este profissional. O comentário anterior será excluído e substituído pelo novo. Deseja prosseguir?",
-          );
-          if (!prosseguir) {
-            e.preventDefault();
-          }
+          e.preventDefault();
+          acaoPendenteRef.current = async () => {
+            substituicaoConfirmadaRef.current = true;
+            form.requestSubmit();
+          };
+          setModal({ aberto: true, tipo: "substituicao" });
         }
       };
 
@@ -208,5 +212,36 @@ export default function SessaoAvaliacaoSync({
     };
   }, [profissionalId, autoresComComentario]);
 
-  return null;
+  return (
+    <ModalConfirmacaoAvaliacao
+      aberto={modal.aberto}
+      tipo={modal.tipo}
+      carregando={enviando}
+      onCancelar={() => {
+        if (enviando) return;
+        acaoPendenteRef.current = null;
+        setModal((prev) => ({ ...prev, aberto: false }));
+      }}
+      onConfirmar={async () => {
+        if (!acaoPendenteRef.current) return;
+        setEnviando(true);
+        try {
+          await acaoPendenteRef.current();
+          if (modal.tipo === "substituicao") {
+            setModal((prev) => ({ ...prev, aberto: false }));
+          }
+        } catch (err) {
+          window.alert(
+            err instanceof Error
+              ? err.message
+              : "Não foi possível concluir a ação.",
+          );
+          setModal((prev) => ({ ...prev, aberto: false }));
+        } finally {
+          setEnviando(false);
+          acaoPendenteRef.current = null;
+        }
+      }}
+    />
+  );
 }
