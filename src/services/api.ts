@@ -396,6 +396,8 @@ export interface ProfissionalAPI {
     biografia?: string | null;
     urlFoto?: string | null;
     ativo: boolean;
+    mediaNotas?: number;
+    totalAvaliacoes?: number;
     criadoEm?: string;
     atualizadoEm?: string;
     usuario?: {
@@ -433,6 +435,8 @@ export interface Profissional {
     objetivos: ObjetivoId[];
     foto: string;
     fotoPosicao?: string;
+    mediaNotas: number;
+    totalAvaliacoes: number;
     perfil: PerfilProfissional;
 }
 
@@ -501,6 +505,8 @@ export function mapearProfissionalAPI(item: ProfissionalAPI): Profissional {
         objetivos: inferirObjetivosProfissional(`${especializacao} ${especialidades.join(' ')}`),
         foto,
         fotoPosicao,
+        mediaNotas: typeof item.mediaNotas === 'number' ? item.mediaNotas : 0,
+        totalAvaliacoes: typeof item.totalAvaliacoes === 'number' ? item.totalAvaliacoes : 0,
         perfil: {
             cargo,
             artigo,
@@ -612,4 +618,106 @@ export async function obterProfissionalPorIdAPI(
 
     const dados: unknown = await response.json().catch(() => null);
     return extrairProfissional(dados);
+}
+
+// ---------- Avaliações e Comentários (Profissionais e Produtos) ----------
+
+export interface ComentarioAvaliacaoAPI {
+    id: number;
+    avaliacaoId: number;
+    usuarioId: number;
+    conteudo: string;
+    criadoEm: string;
+    atualizadoEm: string;
+}
+
+export interface AvaliacaoAPI {
+    id: number;
+    usuarioId: number;
+    profissionalId?: number | null;
+    produtoId?: number | null;
+    nota: number;
+    criadoEm: string;
+    atualizadoEm: string;
+    usuario?: {
+        id: number;
+        nome: string;
+    };
+    comentarios?: ComentarioAvaliacaoAPI[];
+}
+
+export interface ResumoAvaliacoesAPI {
+    mediaNotas: number;
+    totalAvaliacoes: number;
+    avaliacoes: AvaliacaoAPI[];
+}
+
+export interface CriarAvaliacaoPayload {
+    usuarioId: number;
+    profissionalId?: number;
+    produtoId?: number;
+    nota: number;
+    comentario?: string;
+}
+
+export interface CriarAvaliacaoResponse {
+    avaliacao: AvaliacaoAPI;
+    mediaNotas: number;
+    totalAvaliacoes: number;
+}
+
+export async function obterAvaliacoesProfissionalAPI(
+    profissionalId: number | string
+): Promise<ResumoAvaliacoesAPI> {
+    const idNumerico = Number(profissionalId);
+    if (!Number.isSafeInteger(idNumerico) || idNumerico <= 0) {
+        return { mediaNotas: 0, totalAvaliacoes: 0, avaliacoes: [] };
+    }
+
+    return solicitarAPI<ResumoAvaliacoesAPI>(
+        `/reviews?profissionalId=${idNumerico}`,
+        {
+            method: 'GET',
+            cache: 'no-store',
+        }
+    );
+}
+
+export async function obterAvaliacoesProdutoAPI(
+    produtoId: number | string
+): Promise<ResumoAvaliacoesAPI> {
+    const idNumerico = Number(produtoId);
+    if (!Number.isSafeInteger(idNumerico) || idNumerico <= 0) {
+        return { mediaNotas: 0, totalAvaliacoes: 0, avaliacoes: [] };
+    }
+
+    return solicitarAPI<ResumoAvaliacoesAPI>(
+        `/reviews?produtoId=${idNumerico}`,
+        {
+            method: 'GET',
+            cache: 'no-store',
+        }
+    );
+}
+
+export async function enviarAvaliacaoAPI(
+    payload: CriarAvaliacaoPayload
+): Promise<CriarAvaliacaoResponse> {
+    return solicitarAPI<CriarAvaliacaoResponse>('/reviews', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export async function excluirAvaliacaoAPI(
+    reviewId: number,
+    usuarioId?: number
+): Promise<{ removido: boolean; id: number }> {
+    const query = usuarioId ? `?usuarioId=${usuarioId}` : '';
+    return solicitarAPI<{ removido: boolean; id: number }>(
+        `/reviews/${reviewId}${query}`,
+        {
+            method: 'DELETE',
+        }
+    );
 }
