@@ -544,7 +544,23 @@ export async function obterProfissionaisAPI(
         method: 'GET',
         cache: 'no-store',
     });
-    return extrairListaProfissionais(dados);
+
+    const lista = extrairListaProfissionais(dados);
+
+    return Promise.all(
+        lista.map(async (prof) => {
+            try {
+                const resumo = await obterAvaliacoesProfissionalAPI(prof.id);
+                return {
+                    ...prof,
+                    mediaNotas: resumo.mediaNotas,
+                    totalAvaliacoes: resumo.totalAvaliacoes,
+                };
+            } catch {
+                return prof;
+            }
+        })
+    );
 }
 
 export interface CriarProfissionalPayload {
