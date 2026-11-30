@@ -524,7 +524,6 @@ export default async function PerfilProfissionalPage({
 
               <ul className="mt-5 space-y-1">
                 <LinhaAtendimento
-                  href={contato}
                   icone={
                     <svg
                       width="14"
@@ -541,7 +540,6 @@ export default async function PerfilProfissionalPage({
                 />
                 {perfil.online && (
                   <LinhaAtendimento
-                    href={contato}
                     icone={
                       <svg
                         width="24"
@@ -562,7 +560,6 @@ export default async function PerfilProfissionalPage({
                   />
                 )}
                 <LinhaAtendimento
-                  href={contato}
                   icone={
                     <svg
                       width="22"
@@ -584,7 +581,9 @@ export default async function PerfilProfissionalPage({
               </ul>
 
               <Link
-                href={contato}
+                href="https://web.whatsapp.com/"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="mt-4 flex h-10.5 items-center justify-center gap-3 rounded-md bg-brand text-[12.5px] font-semibold text-white transition-colors hover:bg-[#6d28d9]"
               >
                 <IconeConversa />
@@ -599,46 +598,25 @@ export default async function PerfilProfissionalPage({
 }
 
 function LinhaAtendimento({
-  href,
   icone,
   titulo,
   detalhe,
 }: {
-  href: string;
   icone: React.ReactNode;
   titulo: string;
   detalhe: string;
 }) {
   return (
-    <li>
-      <Link
-        href={href}
-        className="flex items-center gap-4 rounded-lg px-2.5 py-2.5 transition-colors lg:gap-6"
-      >
-        <span className="flex w-6 shrink-0 justify-center text-brand">
-          {icone}
+    <li className="flex items-center gap-4 rounded-lg px-2.5 py-2.5 lg:gap-6">
+      <span className="flex w-6 shrink-0 justify-center text-brand">
+        {icone}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[11px] font-semibold text-dark">
+          {titulo}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-semibold text-dark">
-            {titulo}
-          </span>
-          <span className="block text-[11px] text-gray-600">{detalhe}</span>
-        </span>
-        <svg
-          width="7"
-          height="11"
-          viewBox="0 0 7 11"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-brand"
-          aria-hidden="true"
-        >
-          <path d="m1.5 1.5 4 4-4 4" />
-        </svg>
-      </Link>
+        <span className="block text-[11px] text-gray-600">{detalhe}</span>
+      </span>
     </li>
   );
 }
