@@ -1,188 +1,249 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import ListaExercicios from "@/components/ListaExercicios";
+import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
 import {
+  formatarDuracao,
   formatarMoeda,
   resumoSemana,
   treinoDoDia,
 } from "@/data/aluno";
-import { useUsuarioLogado } from "@/lib/sessao";
+import { salvarSessao, useUsuarioLogado } from "@/lib/sessao";
 import { obterUsuarioAPI, type UsuarioDetalhes } from "@/services/api";
+
+const subscribeVazio = () => () => {};
 
 export default function AreaDoAlunoPage() {
   const router = useRouter();
   const usuarioSessao = useUsuarioLogado();
   const [usuario, setUsuario] = useState<UsuarioDetalhes | null>(null);
 
-  useEffect(() => {
-    const sessaoStorage =
-      typeof window !== "undefined"
-        ? localStorage.getItem("usuario") || sessionStorage.getItem("usuario")
-        : null;
+  const montado = useSyncExternalStore(
+    subscribeVazio,
+    () => true,
+    () => false,
+  );
 
-    if (!sessaoStorage && !usuarioSessao) {
+  let sessaoStorageId: string | number | undefined;
+  let sessaoStorageNome: string | undefined;
+  let temSessaoStorage = false;
+
+  if (montado) {
+    const raw =
+      localStorage.getItem("usuario") || sessionStorage.getItem("usuario");
+    if (raw) {
+      temSessaoStorage = true;
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const obj = parsed as Record<string, unknown>;
+          if (typeof obj.id === "number" || typeof obj.id === "string") {
+            sessaoStorageId = obj.id;
+          }
+          if (typeof obj.nome === "string" && obj.nome.trim()) {
+            sessaoStorageNome = obj.nome.trim();
+          }
+        }
+      } catch {
+        temSessaoStorage = false;
+      }
+    }
+  }
+
+  const usuarioId = montado ? (usuarioSessao?.id ?? sessaoStorageId) : undefined;
+
+  useEffect(() => {
+    if (!montado) return;
+
+    const temSessao = Boolean(usuarioId) || temSessaoStorage;
+    if (!temSessao) {
       router.push("/login");
       return;
     }
 
-    const id =
-      usuarioSessao?.id ||
-      (sessaoStorage ? JSON.parse(sessaoStorage).id : null);
-
-    if (!id) return;
+    if (!usuarioId) return;
 
     let ativo = true;
 
-    obterUsuarioAPI(id)
-      .then((dados) => {
-        if (ativo) setUsuario(dados);
-      })
-      .catch((e) => console.error("Erro ao carregar dados do aluno:", e));
+    async function carregarDados() {
+      try {
+        const dados = await obterUsuarioAPI(usuarioId!);
+        if (!ativo) return;
+
+        setUsuario(dados);
+
+        const persistir = Boolean(localStorage.getItem("usuario"));
+        const rawAtual =
+          localStorage.getItem("usuario") || sessionStorage.getItem("usuario");
+        let sessaoAtual: Record<string, unknown> = {};
+        if (rawAtual) {
+          try {
+            const parsed: unknown = JSON.parse(rawAtual);
+            if (
+              parsed &&
+              typeof parsed === "object" &&
+              !Array.isArray(parsed)
+            ) {
+              sessaoAtual = parsed as Record<string, unknown>;
+            }
+          } catch {
+            sessaoAtual = {};
+          }
+        }
+
+        const tokenAtual =
+          localStorage.getItem("token") ??
+          sessionStorage.getItem("token") ??
+          undefined;
+
+        salvarSessao(
+          {
+            ...sessaoAtual,
+            ...dados,
+            cpf: dados.cpf ?? undefined,
+            sexo: dados.sexo ?? undefined,
+            urlFoto:
+              typeof dados.urlFoto === "string" ? dados.urlFoto : undefined,
+            plano: undefined,
+            planoId: undefined,
+          },
+          tokenAtual,
+          persistir,
+        );
+      } catch (e) {
+        console.error("Erro ao carregar dados do aluno:", e);
+      }
+    }
+
+    carregarDados();
 
     return () => {
       ativo = false;
     };
-  }, [usuarioSessao, router]);
+  }, [montado, usuarioId, temSessaoStorage, router]);
 
-  const assinatura = usuario?.assinaturas?.[0];
-  const plano = assinatura?.plano;
+  const nomeUsuario =
+    usuario?.nome?.trim() ||
+    (typeof usuarioSessao?.nome === "string" && usuarioSessao.nome.trim()) ||
+    (typeof usuarioSessao?.nomeCompleto === "string" &&
+      usuarioSessao.nomeCompleto.trim()) ||
+    sessaoStorageNome ||
+    "aluno";
+
+  const assinaturasDisponiveis = usuario
+    ? usuario.assinaturas || []
+    : ((usuarioSessao?.assinaturas as UsuarioDetalhes["assinaturas"]) ?? []);
+
+  const assinaturaAtiva =
+    assinaturasDisponiveis.find((a) => a.status === "ATIVA") || null;
+  const assinaturaPendente =
+    assinaturasDisponiveis.find((a) => a.status === "PENDENTE") || null;
+  const assinaturaExibida = assinaturaAtiva || assinaturaPendente;
+  const plano = assinaturaExibida?.plano || usuario?.plano || null;
+
+  const situacaoPlano = assinaturaAtiva
+    ? "Ativo"
+    : assinaturaPendente
+      ? "Pendente"
+      : usuario?.plano
+        ? "Ativo"
+        : "Sem plano";
+
+  const precoFormatado =
+    plano?.preco !== undefined &&
+    plano?.preco !== null &&
+    Number.isFinite(Number(plano.preco))
+      ? `${formatarMoeda(Number(plano.preco))}/mês`
+      : "—";
 
   return (
-    <main>
-      {/* ============ HERO (banner) ============ */}
-      <section className="bg-[#0b0b10] text-white">
-        <div className="relative w-full @container">
-          <h1 className="sr-only">Área do Aluno</h1>
+    <PaginaInterna
+      voltar={{ href: "/", rotulo: "Voltar para a página inicial" }}
+      titulo={montado ? `Olá, ${nomeUsuario}!` : "Olá!"}
+      subtitulo="Seu treino, sua semana e seus próximos passos em um só lugar."
+    >
+      {/* ============ GRID PRINCIPAL (2 COLUNAS NO DESKTOP) ============ */}
+      <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+        {/* Coluna Esquerda — Meu treino de hoje */}
+        <Cartao titulo="Meu treino de hoje" classeCabecalho="mb-4">
+          <p className="text-base text-dark">
+            {treinoDoDia.titulo} ({treinoDoDia.foco})
+          </p>
+          <p className="mt-2 text-xs text-gray-500">
+            {treinoDoDia.diaSemana}, {treinoDoDia.dataLonga}
+          </p>
 
-          <div className="relative aspect-2172/724 w-full">
-            <Image
-              src="/banneraluno1.png"
-              alt="Academia moderna com esteiras e aparelhos de musculação"
-              fill
-              priority
-              sizes="100vw"
-              className="object-cover"
+          <div className="mt-5">
+            <ListaExercicios
+              exercicios={treinoDoDia.exercicios}
+              hrefTreino={`/area-aluno/treinos/${treinoDoDia.id}`}
             />
           </div>
+        </Cartao>
 
-          <div className="px-5 py-8 text-center md:absolute md:left-[50%] md:right-[6%] md:top-[40%] md:p-0 md:text-left">
-            <p
-              aria-hidden="true"
-              className="text-5xl font-extrabold italic uppercase leading-[0.95] tracking-tight md:text-[6cqw]"
-            >
-              Área do
-              <br />
-              <span className="text-brand">Aluno</span>
-            </p>
+        {/* Coluna Direita — Resumo da semana */}
+        <Cartao titulo="Resumo da semana" classeCabecalho="mb-5">
+          <div className="flex items-center gap-5 sm:gap-6">
+            <ProgressRing
+              atual={resumoSemana.concluidos}
+              meta={resumoSemana.meta}
+            />
+            <div>
+              <p className="text-base font-bold text-dark">
+                Treinos concluídos
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {resumoSemana.periodo}
+              </p>
+            </div>
           </div>
+
+          <ul className="mt-6 divide-y divide-gray-200/80 border-t border-gray-200/80">
+            <ResumoItem
+              icone={<ClockIcon />}
+              rotulo="Tempo de treino"
+              valor={formatarDuracao(resumoSemana.tempoMin)}
+            />
+            <ResumoItem
+              icone={<FlameIcon />}
+              rotulo="Calorias queimadas"
+              valor={resumoSemana.calorias}
+            />
+            <ResumoItem
+              icone={<ScaleIcon />}
+              rotulo="Peso atual"
+              valor={resumoSemana.peso}
+            />
+          </ul>
+
+          <div className="mt-4">
+            <LinkSeta href="/area-aluno/historico">Ver detalhes</LinkSeta>
+          </div>
+        </Cartao>
+      </div>
+
+      {/* ============ BLOCO INFERIOR — MEU PLANO ============ */}
+      <Cartao titulo="Meu plano" className="mt-6" classeCabecalho="mb-4">
+        <dl className="space-y-3 text-sm">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+            <dt className="text-gray-500">
+              {plano?.nome || "Nenhum plano ativo"}
+            </dt>
+            <dd className="text-base font-bold text-dark">{precoFormatado}</dd>
+          </div>
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+            <dt className="text-gray-500">Situação</dt>
+            <dd className="text-base font-bold text-dark">{situacaoPlano}</dd>
+          </div>
+        </dl>
+
+        <div className="mt-5">
+          <LinkSeta href="/minha-conta">Gerenciar minha assinatura</LinkSeta>
         </div>
-      </section>
-
-      {/* ============ CARDS ============ */}
-      <section className="bg-[#efeff1] px-6 py-10 lg:px-14 lg:py-14">
-        <div className="mx-auto grid max-w-360 gap-6 lg:grid-cols-[1.55fr_1fr]">
-          {/* Meu treino de hoje */}
-          <article className="rounded-2xl bg-white p-6 shadow-sm lg:p-8">
-            <header className="flex items-center justify-between">
-              <h2 className="text-lg font-bold lg:text-xl">Meu treino de hoje</h2>
-              <Link
-                href="/area-aluno/treinos"
-                className="inline-flex items-center gap-1 text-sm text-brand hover:underline"
-              >
-                Ver todos
-                <ArrowRight />
-              </Link>
-            </header>
-
-            <p className="mt-4 text-sm text-gray-800 lg:text-base">
-              {treinoDoDia.titulo} ({treinoDoDia.foco})
-            </p>
-            <p className="mt-2 text-xs text-gray-500">
-              {treinoDoDia.diaSemana}, {treinoDoDia.dataLonga}
-            </p>
-
-            <div className="mt-5">
-              <ListaExercicios
-                exercicios={treinoDoDia.exercicios}
-                hrefTreino={`/area-aluno/treinos/${treinoDoDia.id}`}
-              />
-            </div>
-          </article>
-
-          {/* Resumo da semana */}
-          <article className="rounded-2xl bg-white p-6 shadow-sm lg:p-8">
-            <header className="flex items-center justify-between">
-              <h2 className="text-lg font-bold lg:text-xl">Resumo da semana</h2>
-              <Link
-                href="/area-aluno/historico"
-                className="inline-flex items-center gap-1 text-sm text-brand hover:underline"
-              >
-                Ver detalhes
-                <ArrowRight />
-              </Link>
-            </header>
-
-            <div className="mt-6 flex items-center gap-6">
-              <ProgressRing atual={resumoSemana.concluidos} meta={resumoSemana.meta} />
-              <div>
-                <p className="font-semibold">Treinos concluídos</p>
-                <p className="text-sm text-gray-600">{resumoSemana.periodo}</p>
-              </div>
-            </div>
-
-            <ul className="mt-6 divide-y divide-gray-200">
-              <ResumoItem
-                icone={<ClockIcon />}
-                rotulo="Tempo de treino"
-                valor="0h 00min"
-              />
-              <ResumoItem
-                icone={<FlameIcon />}
-                rotulo="Calorias queimadas"
-                valor={resumoSemana.calorias}
-              />
-              <ResumoItem
-                icone={<ScaleIcon />}
-                rotulo="Peso atual"
-                valor={resumoSemana.peso}
-              />
-            </ul>
-          </article>
-        </div>
-
-        {/* Meu plano */}
-        <article className="mx-auto mt-6 max-w-360 rounded-2xl bg-white p-6 shadow-sm lg:p-8">
-          <h2 className="text-lg font-bold lg:text-xl">Meu plano</h2>
-          <dl className="mt-4 space-y-3 text-sm">
-            <div className="flex justify-between gap-4">
-              <dt className="text-gray-600">{plano?.nome || "Plano"}</dt>
-              <dd className="font-semibold">
-                {plano?.preco ? `${formatarMoeda(Number(plano.preco))}/mês` : "Nenhum plano ativo"}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-gray-600">Situação</dt>
-              <dd className="font-semibold">
-                {assinatura?.status === "ATIVA"
-                  ? "Ativo"
-                  : assinatura?.status || "Pendente"}
-              </dd>
-            </div>
-          </dl>
-          <Link
-            href="/minha-conta"
-            className="mt-5 inline-flex items-center gap-1 text-sm text-brand hover:underline"
-          >
-            Gerenciar minha assinatura
-            <ArrowRight />
-          </Link>
-        </article>
-      </section>
-    </main>
+      </Cartao>
+    </PaginaInterna>
   );
 }
 
@@ -191,27 +252,35 @@ export default function AreaDoAlunoPage() {
 function ProgressRing({ atual, meta }: { atual: number; meta: number }) {
   const raio = 54;
   const circunferencia = 2 * Math.PI * raio;
-  const progresso = Math.min(atual / meta, 1);
+  const progresso = meta > 0 ? Math.min(atual / meta, 1) : 0;
 
   return (
-    <div className="relative h-36 w-36 shrink-0">
+    <div className="relative h-34 w-34 shrink-0 sm:h-36 sm:w-36">
       <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90">
-        <circle cx="64" cy="64" r={raio} fill="none" stroke="#d4d4d8" strokeWidth="12" />
         <circle
           cx="64"
           cy="64"
           r={raio}
           fill="none"
-          stroke="#7c3aed"
+          stroke="#d4d4d8"
           strokeWidth="12"
-          strokeLinecap="round"
-          strokeDasharray={circunferencia}
-          strokeDashoffset={circunferencia * (1 - progresso)}
         />
+        {progresso > 0 && (
+          <circle
+            cx="64"
+            cy="64"
+            r={raio}
+            fill="none"
+            stroke="#7c3aed"
+            strokeWidth="12"
+            strokeLinecap="round"
+            strokeDasharray={circunferencia}
+            strokeDashoffset={circunferencia * (1 - progresso)}
+          />
+        )}
       </svg>
-      <p className="absolute inset-0 flex items-center justify-center text-3xl font-bold">
-        {atual}
-        <span className="text-gray-500">/{meta}</span>
+      <p className="absolute inset-0 flex items-center justify-center text-3xl font-bold text-dark">
+        {atual}/{meta}
       </p>
     </div>
   );
@@ -227,15 +296,14 @@ function ResumoItem({
   valor: string;
 }) {
   return (
-    <li className="flex items-center gap-4 py-4">
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-800">
-        {icone}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs text-gray-600">{rotulo}</p>
-        <p className="font-semibold">{valor}</p>
+    <li className="py-4">
+      <div className="flex items-center gap-2 text-xs text-gray-500">
+        <span className="shrink-0 text-gray-700">{icone}</span>
+        <span>{rotulo}</span>
       </div>
-      <span className="text-xs text-gray-400">-0%</span>
+      <p className="mt-1 pl-6 text-base font-bold text-dark sm:text-lg">
+        {valor}
+      </p>
     </li>
   );
 }
@@ -248,17 +316,8 @@ const iconeBase = {
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
   "aria-hidden": true,
-  className: "h-5 w-5",
+  className: "h-4 w-4",
 };
-
-function ArrowRight() {
-  return (
-    <svg {...iconeBase} className="h-3.5 w-3.5">
-      <path d="M4 12h16" />
-      <path d="M14 6l6 6-6 6" />
-    </svg>
-  );
-}
 
 function ClockIcon() {
   return (
