@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import AdminPlanos from "@/components/AdminPlanos";
 import AdminProfissionais from "@/components/AdminProfissionais";
 import { formatarMoeda } from "@/data/aluno";
 import { useUsuarioLogado } from "@/lib/sessao";
-import { obterProfissionaisAPI } from "@/services/api";
+import { obterPlanosAPI, obterProfissionaisAPI } from "@/services/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 const subscribeVazio = () => () => {};
@@ -37,9 +38,10 @@ export default function AdminSolicitacoesPage() {
 
   const [assinaturas, setAssinaturas] = useState<AssinaturaAdmin[]>([]);
   const [totalProfissionais, setTotalProfissionais] = useState(0);
-  const [secaoAtiva, setSecaoAtiva] = useState<"assinaturas" | "profissionais">(
-    "assinaturas",
-  );
+  const [totalPlanos, setTotalPlanos] = useState(0);
+  const [secaoAtiva, setSecaoAtiva] = useState<
+    "assinaturas" | "profissionais" | "planos"
+  >("assinaturas");
   const [filtroStatus, setFiltroStatus] = useState("TODAS");
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
@@ -80,11 +82,13 @@ export default function AdminSolicitacoesPage() {
     Promise.all([
       buscarAssinaturas(),
       obterProfissionaisAPI(true).catch(() => []),
+      obterPlanosAPI().catch(() => []),
     ])
-      .then(([dadosAssinaturas, dadosProfissionais]) => {
+      .then(([dadosAssinaturas, dadosProfissionais, dadosPlanos]) => {
         if (!ativo) return;
         setAssinaturas(dadosAssinaturas);
         setTotalProfissionais(dadosProfissionais.length);
+        setTotalPlanos(dadosPlanos.length);
       })
       .catch((e) => {
         if (ativo) {
@@ -266,20 +270,30 @@ export default function AdminSolicitacoesPage() {
     return bateStatus && bateBusca;
   });
 
+  const tituloHeader =
+    secaoAtiva === "assinaturas"
+      ? "Painel de Solicitações"
+      : secaoAtiva === "profissionais"
+        ? "Gestão de Profissionais"
+        : "Gestão de Planos";
+
+  const descricaoHeader =
+    secaoAtiva === "assinaturas"
+      ? "Aprove ou recuse novas solicitações de planos e acompanhe o status das assinaturas."
+      : secaoAtiva === "profissionais"
+        ? "Cadastre, filtre, edite e gerencie os profissionais exibidos no catálogo da RiseFit."
+        : "Visualize, crie, edite e gerencie os planos disponíveis na plataforma RiseFit.";
+
   return (
     <main className="min-h-screen bg-white px-4 py-10 sm:px-6 lg:py-12">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
         <header className="border-b border-gray-200 pb-6">
           <h1 className="text-2xl font-bold text-dark sm:text-3xl">
-            {secaoAtiva === "assinaturas"
-              ? "Painel de Solicitações"
-              : "Gestão de Profissionais"}
+            {tituloHeader}
           </h1>
 
           <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-500">
-            {secaoAtiva === "assinaturas"
-              ? "Aprove ou recuse novas solicitações de planos e acompanhe o status das assinaturas."
-              : "Cadastre, filtre, edite e gerencie os profissionais exibidos no catálogo da RiseFit."}
+            {descricaoHeader}
           </p>
         </header>
 
@@ -292,7 +306,7 @@ export default function AdminSolicitacoesPage() {
             </div>
             <nav
               aria-label="Navegação administrativa"
-              className="grid grid-cols-2 divide-x divide-gray-200 lg:grid-cols-1 lg:divide-x-0 lg:divide-y"
+              className="grid grid-cols-3 divide-x divide-gray-200 lg:grid-cols-1 lg:divide-x-0 lg:divide-y"
             >
               <button
                 type="button"
@@ -335,12 +349,35 @@ export default function AdminSolicitacoesPage() {
                   {totalProfissionais}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setSecaoAtiva("planos")}
+                className={`flex cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                  secaoAtiva === "planos"
+                    ? "bg-brand text-white"
+                    : "bg-white text-dark hover:bg-gray-50"
+                }`}
+              >
+                <span>Planos</span>
+                <span
+                  className={`px-2 py-0.5 text-xs ${
+                    secaoAtiva === "planos"
+                      ? "bg-white/20 text-white"
+                      : "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalPlanos}
+                </span>
+              </button>
             </nav>
           </aside>
 
           <div className="flex min-w-0 flex-col gap-6">
             {secaoAtiva === "profissionais" ? (
               <AdminProfissionais onTotalChange={setTotalProfissionais} />
+            ) : secaoAtiva === "planos" ? (
+              <AdminPlanos onTotalChange={setTotalPlanos} />
             ) : (
               <>
                 <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">

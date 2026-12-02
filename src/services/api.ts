@@ -793,3 +793,43 @@ export function calcularEstatisticasAvaliacao(
         rotuloTotal,
     };
 }
+
+export interface CriarPlanoPayload {
+    nome: string;
+    descricao?: string;
+    preco: number;
+    duracaoMeses: number;
+}
+
+export interface AtualizarPlanoPayload {
+    nome?: string;
+    descricao?: string | null;
+    preco?: number;
+    duracaoMeses?: number;
+    ativo?: boolean;
+}
+
+export async function criarPlanoAPI(
+    payload: CriarPlanoPayload
+): Promise<PlanoDetalhes> {
+    return solicitarAPI<PlanoDetalhes>('/plans', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export async function atualizarPlanoAPI(
+    id: number,
+    payload: AtualizarPlanoPayload
+): Promise<PlanoDetalhes> {
+    return solicitarAPI<PlanoDetalhes>(`/plans/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+    });
+}
+
+export async function excluirPlanoAPI(id: number): Promise<PlanoDetalhes> {
+    return solicitarAPI<PlanoDetalhes>(`/plans/${id}`, {
+        method: 'DELETE',
+    });
+}
