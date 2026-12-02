@@ -50,7 +50,6 @@ export default function Header() {
   const [dropdownAberto, setDropdownAberto] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Identificação reativa e síncrona da sessão via useSyncExternalStore
   const usuario = useUsuarioLogado();
   const logado = Boolean(usuario);
   const primeiroNome = obterPrimeiroNome(usuario) ?? (logado ? "aluno" : null);
@@ -59,8 +58,10 @@ export default function Header() {
     typeof usuario?.urlFoto === "string" && usuario.urlFoto.trim()
       ? usuario.urlFoto.trim()
       : null;
+  const isAdmin =
+    typeof usuario?.cargo === "string" &&
+    usuario.cargo.toUpperCase() === "ADMIN";
 
-  // Fecha o dropdown ao clicar fora dele
   useEffect(() => {
     function handleClickFora(event: MouseEvent | TouchEvent) {
       if (
@@ -180,12 +181,11 @@ export default function Header() {
                 </svg>
               </button>
 
-              {/* Caixinha Popover / Dropdown flutuante */}
               {dropdownAberto && (
                 <div className="absolute right-0 mt-2.5 w-60 rounded-xl border border-white/15 bg-[#12131b] p-1.5 text-sm text-gray-200 shadow-2xl backdrop-blur-md z-50">
                   <div className="px-3.5 py-2.5 border-b border-white/10 mb-1">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                      Conta RiseFit
+                      Conta RiseFit{isAdmin ? " (administrador)" : ""}
                     </p>
                     <p className="mt-0.5 text-sm font-bold text-white truncate">
                       {usuario?.nome || primeiroNome}
@@ -300,7 +300,6 @@ export default function Header() {
         </button>
       </div>
 
-      {/* Menu Mobile */}
       {menuAberto && (
         <nav className="flex flex-col gap-4 border-t border-white/10 px-6 py-6 text-lg lg:hidden bg-[#0b0c12]">
           <Link href="/" onClick={fecharMenu}>

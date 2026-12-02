@@ -12,6 +12,7 @@ export type UsuarioSessao = {
   email?: string;
   cpf?: string;
   telefone?: string;
+  cargo?: string;
   [campo: string]: unknown;
 };
 
