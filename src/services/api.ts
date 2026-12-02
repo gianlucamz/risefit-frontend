@@ -833,3 +833,168 @@ export async function excluirPlanoAPI(id: number): Promise<PlanoDetalhes> {
         method: 'DELETE',
     });
 }
+
+export type NivelExercicio = 'INICIANTE' | 'INTERMEDIARIO' | 'AVANCADO';
+
+export interface ExercicioAPI {
+    id: number;
+    nome: string;
+    grupoMuscular: string;
+    descricao?: string | null;
+    passoAPasso: string;
+    errosComuns?: string | null;
+    nivel: NivelExercicio;
+    urlVideo?: string | null;
+    ativo: boolean;
+    criadoEm?: string;
+    atualizadoEm?: string;
+}
+
+export interface CriarExercicioPayload {
+    nome: string;
+    grupoMuscular: string;
+    descricao?: string;
+    passoAPasso: string;
+    errosComuns?: string;
+    nivel?: NivelExercicio;
+    urlVideo?: string;
+    ativo?: boolean;
+}
+
+export interface AtualizarExercicioPayload {
+    nome?: string;
+    grupoMuscular?: string;
+    descricao?: string | null;
+    passoAPasso?: string;
+    errosComuns?: string | null;
+    nivel?: NivelExercicio;
+    urlVideo?: string | null;
+    ativo?: boolean;
+}
+
+export interface ItemPlanoTreinoPayload {
+    exercicioId: number;
+    ordem?: number;
+    series: number;
+    repeticoes: string;
+    carga?: string;
+    descansoSeg?: number;
+    observacoes?: string;
+}
+
+export interface CriarPlanoTreinoPayload {
+    usuarioId: number;
+    nome: string;
+    descricao?: string;
+    ativo?: boolean;
+    exercicios: ItemPlanoTreinoPayload[];
+}
+
+export interface PlanoTreinoExercicioAPI {
+    id: number;
+    planoTreinoId: number;
+    exercicioId: number;
+    ordem: number;
+    series: number;
+    repeticoes: string;
+    carga?: string | null;
+    descansoSeg?: number | null;
+    observacoes?: string | null;
+    exercicio?: ExercicioAPI;
+}
+
+export interface PlanoTreinoAPI {
+    id: number;
+    usuarioId: number;
+    nome: string;
+    descricao?: string | null;
+    ativo: boolean;
+    criadoEm?: string;
+    atualizadoEm?: string;
+    usuario?: {
+        id: number;
+        nome: string;
+        email: string;
+    };
+    exercicios?: PlanoTreinoExercicioAPI[];
+}
+
+export interface UsuarioResumoAPI {
+    id: number;
+    nome: string;
+    email: string;
+    cargo?: string;
+}
+
+function extrairLista<T>(dados: unknown): T[] {
+    if (Array.isArray(dados)) return dados as T[];
+    if (isRecord(dados) && Array.isArray(dados.data)) return dados.data as T[];
+    return [];
+}
+
+export async function obterExerciciosAPI(): Promise<ExercicioAPI[]> {
+    const dados = await solicitarAPI<unknown>('/exercises', {
+        method: 'GET',
+        cache: 'no-store',
+    });
+    return extrairLista<ExercicioAPI>(dados);
+}
+
+export async function criarExercicioAPI(
+    payload: CriarExercicioPayload
+): Promise<ExercicioAPI> {
+    return solicitarAPI<ExercicioAPI>('/exercises', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export async function atualizarExercicioAPI(
+    id: number,
+    payload: AtualizarExercicioPayload
+): Promise<ExercicioAPI> {
+    return solicitarAPI<ExercicioAPI>(`/exercises/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+    });
+}
+
+export async function excluirExercicioAPI(id: number): Promise<unknown> {
+    return solicitarAPI<unknown>(`/exercises/${id}`, {
+        method: 'DELETE',
+    });
+}
+
+export async function obterUsuariosAPI(): Promise<UsuarioResumoAPI[]> {
+    const dados = await solicitarAPI<unknown>('/users', {
+        method: 'GET',
+        cache: 'no-store',
+    });
+    return extrairLista<UsuarioResumoAPI>(dados);
+}
+
+export async function obterPlanosTreinoAPI(
+    usuarioId?: number
+): Promise<PlanoTreinoAPI[]> {
+    const query = usuarioId ? `?usuarioId=${usuarioId}` : '';
+    const dados = await solicitarAPI<unknown>(`/workout-plans${query}`, {
+        method: 'GET',
+        cache: 'no-store',
+    });
+    return extrairLista<PlanoTreinoAPI>(dados);
+}
+
+export async function criarPlanoTreinoAPI(
+    payload: CriarPlanoTreinoPayload
+): Promise<PlanoTreinoAPI> {
+    return solicitarAPI<PlanoTreinoAPI>('/workout-plans', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+    });
+}
+
+export async function excluirPlanoTreinoAPI(id: number): Promise<unknown> {
+    return solicitarAPI<unknown>(`/workout-plans/${id}`, {
+        method: 'DELETE',
+    });
+}

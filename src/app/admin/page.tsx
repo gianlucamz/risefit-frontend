@@ -2,11 +2,18 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import AdminExercicios from "@/components/AdminExercicios";
 import AdminPlanos from "@/components/AdminPlanos";
+import AdminPlanosTreino from "@/components/AdminPlanosTreino";
 import AdminProfissionais from "@/components/AdminProfissionais";
 import { formatarMoeda } from "@/data/aluno";
 import { useUsuarioLogado } from "@/lib/sessao";
-import { obterPlanosAPI, obterProfissionaisAPI } from "@/services/api";
+import {
+  obterExerciciosAPI,
+  obterPlanosAPI,
+  obterPlanosTreinoAPI,
+  obterProfissionaisAPI,
+} from "@/services/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 const subscribeVazio = () => () => {};
@@ -33,15 +40,22 @@ interface AssinaturaAdmin {
   };
 }
 
+type SecaoAdmin =
+  | "assinaturas"
+  | "profissionais"
+  | "planos"
+  | "exercicios"
+  | "planos-treino";
+
 export default function AdminSolicitacoesPage() {
   const usuarioSessao = useUsuarioLogado();
 
   const [assinaturas, setAssinaturas] = useState<AssinaturaAdmin[]>([]);
   const [totalProfissionais, setTotalProfissionais] = useState(0);
   const [totalPlanos, setTotalPlanos] = useState(0);
-  const [secaoAtiva, setSecaoAtiva] = useState<
-    "assinaturas" | "profissionais" | "planos"
-  >("assinaturas");
+  const [totalExercicios, setTotalExercicios] = useState(0);
+  const [totalPlanosTreino, setTotalPlanosTreino] = useState(0);
+  const [secaoAtiva, setSecaoAtiva] = useState<SecaoAdmin>("assinaturas");
   const [filtroStatus, setFiltroStatus] = useState("TODAS");
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
@@ -83,13 +97,25 @@ export default function AdminSolicitacoesPage() {
       buscarAssinaturas(),
       obterProfissionaisAPI(true).catch(() => []),
       obterPlanosAPI().catch(() => []),
+      obterExerciciosAPI().catch(() => []),
+      obterPlanosTreinoAPI().catch(() => []),
     ])
-      .then(([dadosAssinaturas, dadosProfissionais, dadosPlanos]) => {
-        if (!ativo) return;
-        setAssinaturas(dadosAssinaturas);
-        setTotalProfissionais(dadosProfissionais.length);
-        setTotalPlanos(dadosPlanos.length);
-      })
+      .then(
+        ([
+          dadosAssinaturas,
+          dadosProfissionais,
+          dadosPlanos,
+          dadosExercicios,
+          dadosPlanosTreino,
+        ]) => {
+          if (!ativo) return;
+          setAssinaturas(dadosAssinaturas);
+          setTotalProfissionais(dadosProfissionais.length);
+          setTotalPlanos(dadosPlanos.length);
+          setTotalExercicios(dadosExercicios.length);
+          setTotalPlanosTreino(dadosPlanosTreino.length);
+        },
+      )
       .catch((e) => {
         if (ativo) {
           setMensagem({
@@ -270,30 +296,45 @@ export default function AdminSolicitacoesPage() {
     return bateStatus && bateBusca;
   });
 
-  const tituloHeader =
-    secaoAtiva === "assinaturas"
-      ? "Painel de Solicitações"
-      : secaoAtiva === "profissionais"
-        ? "Gestão de Profissionais"
-        : "Gestão de Planos";
-
-  const descricaoHeader =
-    secaoAtiva === "assinaturas"
-      ? "Aprove ou recuse novas solicitações de planos e acompanhe o status das assinaturas."
-      : secaoAtiva === "profissionais"
-        ? "Cadastre, filtre, edite e gerencie os profissionais exibidos no catálogo da RiseFit."
-        : "Visualize, crie, edite e gerencie os planos disponíveis na plataforma RiseFit.";
+  const cabecalhos: Record<SecaoAdmin, { titulo: string; descricao: string }> =
+    {
+      assinaturas: {
+        titulo: "Painel de Solicitações",
+        descricao:
+          "Aprove ou recuse novas solicitações de planos e acompanhe o status das assinaturas.",
+      },
+      profissionais: {
+        titulo: "Gestão de Profissionais",
+        descricao:
+          "Cadastre, filtre, edite e gerencie os profissionais exibidos no catálogo da RiseFit.",
+      },
+      planos: {
+        titulo: "Gestão de Planos",
+        descricao:
+          "Visualize, crie, edite e gerencie os planos disponíveis na plataforma RiseFit.",
+      },
+      exercicios: {
+        titulo: "Gestão de Exercícios",
+        descricao:
+          "Cadastre, edite, filtre e exclua exercícios salvos no banco de dados.",
+      },
+      "planos-treino": {
+        titulo: "Planos de Treino por Usuário",
+        descricao:
+          "Vincule planos de treino a usuários e monte a rotina com exercícios cadastrados.",
+      },
+    };
 
   return (
     <main className="min-h-screen bg-white px-4 py-10 sm:px-6 lg:py-12">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
         <header className="border-b border-gray-200 pb-6">
           <h1 className="text-2xl font-bold text-dark sm:text-3xl">
-            {tituloHeader}
+            {cabecalhos[secaoAtiva].titulo}
           </h1>
 
           <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-500">
-            {descricaoHeader}
+            {cabecalhos[secaoAtiva].descricao}
           </p>
         </header>
 
@@ -306,7 +347,7 @@ export default function AdminSolicitacoesPage() {
             </div>
             <nav
               aria-label="Navegação administrativa"
-              className="grid grid-cols-3 divide-x divide-gray-200 lg:grid-cols-1 lg:divide-x-0 lg:divide-y"
+              className="grid grid-cols-2 divide-x divide-y divide-gray-200 sm:grid-cols-3 lg:grid-cols-1 lg:divide-x-0"
             >
               <button
                 type="button"
@@ -370,6 +411,48 @@ export default function AdminSolicitacoesPage() {
                   {totalPlanos}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setSecaoAtiva("exercicios")}
+                className={`flex cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                  secaoAtiva === "exercicios"
+                    ? "bg-brand text-white"
+                    : "bg-white text-dark hover:bg-gray-50"
+                }`}
+              >
+                <span>Exercícios</span>
+                <span
+                  className={`px-2 py-0.5 text-xs ${
+                    secaoAtiva === "exercicios"
+                      ? "bg-white/20 text-white"
+                      : "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalExercicios}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSecaoAtiva("planos-treino")}
+                className={`flex cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                  secaoAtiva === "planos-treino"
+                    ? "bg-brand text-white"
+                    : "bg-white text-dark hover:bg-gray-50"
+                }`}
+              >
+                <span>Planos de treino</span>
+                <span
+                  className={`px-2 py-0.5 text-xs ${
+                    secaoAtiva === "planos-treino"
+                      ? "bg-white/20 text-white"
+                      : "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalPlanosTreino}
+                </span>
+              </button>
             </nav>
           </aside>
 
@@ -378,6 +461,10 @@ export default function AdminSolicitacoesPage() {
               <AdminProfissionais onTotalChange={setTotalProfissionais} />
             ) : secaoAtiva === "planos" ? (
               <AdminPlanos onTotalChange={setTotalPlanos} />
+            ) : secaoAtiva === "exercicios" ? (
+              <AdminExercicios onTotalChange={setTotalExercicios} />
+            ) : secaoAtiva === "planos-treino" ? (
+              <AdminPlanosTreino onTotalChange={setTotalPlanosTreino} />
             ) : (
               <>
                 <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
