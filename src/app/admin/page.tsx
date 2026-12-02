@@ -2,14 +2,20 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import AdminExercicios from "@/components/AdminExercicios";
+import AdminPlanos from "@/components/AdminPlanos";
+import AdminPlanosTreino from "@/components/AdminPlanosTreino";
 import AdminProfissionais from "@/components/AdminProfissionais";
 import { formatarMoeda } from "@/data/aluno";
 import { useUsuarioLogado } from "@/lib/sessao";
-import { obterProfissionaisAPI } from "@/services/api";
+import {
+  obterExerciciosAPI,
+  obterPlanosAPI,
+  obterPlanosTreinoAPI,
+  obterProfissionaisAPI,
+} from "@/services/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-const PIN_ADMIN = "RiseFit@2026";
-const STORAGE_ADMIN_KEY = "risefit_admin_autorizado";
 const subscribeVazio = () => () => {};
 
 interface AssinaturaAdmin {
@@ -34,18 +40,22 @@ interface AssinaturaAdmin {
   };
 }
 
+type SecaoAdmin =
+  | "assinaturas"
+  | "profissionais"
+  | "planos"
+  | "exercicios"
+  | "planos-treino";
+
 export default function AdminSolicitacoesPage() {
   const usuarioSessao = useUsuarioLogado();
 
-  const [pinDigitado, setPinDigitado] = useState("");
-  const [erroPin, setErroPin] = useState("");
-  const [autorizadoManual, setAutorizadoManual] = useState(false);
-
   const [assinaturas, setAssinaturas] = useState<AssinaturaAdmin[]>([]);
   const [totalProfissionais, setTotalProfissionais] = useState(0);
-  const [secaoAtiva, setSecaoAtiva] = useState<"assinaturas" | "profissionais">(
-    "assinaturas",
-  );
+  const [totalPlanos, setTotalPlanos] = useState(0);
+  const [totalExercicios, setTotalExercicios] = useState(0);
+  const [totalPlanosTreino, setTotalPlanosTreino] = useState(0);
+  const [secaoAtiva, setSecaoAtiva] = useState<SecaoAdmin>("assinaturas");
   const [filtroStatus, setFiltroStatus] = useState("TODAS");
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
@@ -63,11 +73,9 @@ export default function AdminSolicitacoesPage() {
     () => false,
   );
 
-  const autorizadoStorage =
-    montado && sessionStorage.getItem(STORAGE_ADMIN_KEY) === "true";
-
-  const ehAdminCargo = usuarioSessao?.cargo === "ADMIN";
-  const temAcesso = autorizadoManual || autorizadoStorage || ehAdminCargo;
+  const ehAdmin =
+    typeof usuarioSessao?.cargo === "string" &&
+    usuarioSessao.cargo.toUpperCase() === "ADMIN";
 
   const buscarAssinaturas = useCallback(async () => {
     const res = await fetch(`${API_URL}/subscriptions?status=TODAS`, {
@@ -81,19 +89,33 @@ export default function AdminSolicitacoesPage() {
   }, []);
 
   useEffect(() => {
-    if (!montado || !temAcesso) return;
+    if (!montado || !ehAdmin) return;
 
     let ativo = true;
 
     Promise.all([
       buscarAssinaturas(),
       obterProfissionaisAPI(true).catch(() => []),
+      obterPlanosAPI().catch(() => []),
+      obterExerciciosAPI().catch(() => []),
+      obterPlanosTreinoAPI().catch(() => []),
     ])
-      .then(([dadosAssinaturas, dadosProfissionais]) => {
-        if (!ativo) return;
-        setAssinaturas(dadosAssinaturas);
-        setTotalProfissionais(dadosProfissionais.length);
-      })
+      .then(
+        ([
+          dadosAssinaturas,
+          dadosProfissionais,
+          dadosPlanos,
+          dadosExercicios,
+          dadosPlanosTreino,
+        ]) => {
+          if (!ativo) return;
+          setAssinaturas(dadosAssinaturas);
+          setTotalProfissionais(dadosProfissionais.length);
+          setTotalPlanos(dadosPlanos.length);
+          setTotalExercicios(dadosExercicios.length);
+          setTotalPlanosTreino(dadosPlanosTreino.length);
+        },
+      )
       .catch((e) => {
         if (ativo) {
           setMensagem({
@@ -110,7 +132,7 @@ export default function AdminSolicitacoesPage() {
     return () => {
       ativo = false;
     };
-  }, [montado, temAcesso, buscarAssinaturas]);
+  }, [montado, ehAdmin, buscarAssinaturas]);
 
   async function handleAtualizarLista() {
     setAtualizando(true);
@@ -126,18 +148,6 @@ export default function AdminSolicitacoesPage() {
       });
     } finally {
       setAtualizando(false);
-    }
-  }
-
-  function handleDesbloquear(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (pinDigitado.trim() === PIN_ADMIN) {
-      sessionStorage.setItem(STORAGE_ADMIN_KEY, "true");
-      setAutorizadoManual(true);
-      setErroPin("");
-    } else {
-      setErroPin("Chave de acesso inválida.");
     }
   }
 
@@ -211,7 +221,7 @@ export default function AdminSolicitacoesPage() {
 
   if (!montado) return null;
 
-  if (!temAcesso) {
+  if (!ehAdmin) {
     return (
       <main className="min-h-screen bg-white px-4 py-10 sm:px-6">
         <div className="mx-auto w-full max-w-lg">
@@ -227,48 +237,34 @@ export default function AdminSolicitacoesPage() {
               Área Administrativa
             </h1>
             <p className="mt-2 text-sm leading-6 text-gray-500">
-              Informe a chave de acesso para gerenciar as solicitações de
-              planos.
+              Acesso exclusivo para contas com permissão de administrador.
             </p>
           </header>
 
           <section className="border border-gray-200 bg-white p-5 sm:p-6">
             <h2 className="text-lg font-semibold text-dark">Acesso restrito</h2>
+            <p className="mt-2 text-sm leading-6 text-gray-500">
+              {usuarioSessao
+                ? "A conta conectada atualmente não possui cargo de administrador."
+                : "Faça login com uma conta de administrador para acessar este painel."}
+            </p>
 
-            <form onSubmit={handleDesbloquear} className="mt-5 space-y-4">
-              <div>
-                <label
-                  htmlFor="pin-admin"
-                  className="block text-sm font-medium text-dark"
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              {!usuarioSessao && (
+                <Link
+                  href="/login"
+                  className="inline-flex flex-1 items-center justify-center bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
                 >
-                  Chave de administrador
-                </label>
-
-                <input
-                  id="pin-admin"
-                  type="password"
-                  value={pinDigitado}
-                  onChange={(e) => setPinDigitado(e.target.value)}
-                  placeholder="Digite a chave de acesso"
-                  className="mt-1.5 w-full border border-gray-300 bg-white px-4 py-3 text-sm text-dark focus:border-brand focus:outline-none"
-                />
-
-                <p className="mt-1.5 text-xs text-gray-500">
-                  Chave padrão de ambiente local: <code>RiseFit@2026</code>
-                </p>
-              </div>
-
-              {erroPin && (
-                <p className="text-sm font-medium text-red-600">{erroPin}</p>
+                  Fazer login
+                </Link>
               )}
-
-              <button
-                type="submit"
-                className="w-full bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+              <Link
+                href={usuarioSessao ? "/minha-conta" : "/"}
+                className="inline-flex flex-1 items-center justify-center border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
               >
-                Entrar no painel
-              </button>
-            </form>
+                {usuarioSessao ? "Ir para minha conta" : "Voltar ao início"}
+              </Link>
+            </div>
           </section>
         </div>
       </main>
@@ -300,20 +296,45 @@ export default function AdminSolicitacoesPage() {
     return bateStatus && bateBusca;
   });
 
+  const cabecalhos: Record<SecaoAdmin, { titulo: string; descricao: string }> =
+    {
+      assinaturas: {
+        titulo: "Painel de Solicitações",
+        descricao:
+          "Aprove ou recuse novas solicitações de planos e acompanhe o status das assinaturas.",
+      },
+      profissionais: {
+        titulo: "Gestão de Profissionais",
+        descricao:
+          "Cadastre, filtre, edite e gerencie os profissionais exibidos no catálogo da RiseFit.",
+      },
+      planos: {
+        titulo: "Gestão de Planos",
+        descricao:
+          "Visualize, crie, edite e gerencie os planos disponíveis na plataforma RiseFit.",
+      },
+      exercicios: {
+        titulo: "Gestão de Exercícios",
+        descricao:
+          "Cadastre, edite, filtre e exclua exercícios salvos no banco de dados.",
+      },
+      "planos-treino": {
+        titulo: "Planos de Treino por Usuário",
+        descricao:
+          "Vincule planos de treino a usuários e monte a rotina com exercícios cadastrados.",
+      },
+    };
+
   return (
     <main className="min-h-screen bg-white px-4 py-10 sm:px-6 lg:py-12">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
         <header className="border-b border-gray-200 pb-6">
           <h1 className="text-2xl font-bold text-dark sm:text-3xl">
-            {secaoAtiva === "assinaturas"
-              ? "Painel de Solicitações"
-              : "Gestão de Profissionais"}
+            {cabecalhos[secaoAtiva].titulo}
           </h1>
 
           <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-500">
-            {secaoAtiva === "assinaturas"
-              ? "Aprove ou recuse novas solicitações de planos e acompanhe o status das assinaturas."
-              : "Cadastre, filtre, edite e gerencie os profissionais exibidos no catálogo da RiseFit."}
+            {cabecalhos[secaoAtiva].descricao}
           </p>
         </header>
 
@@ -326,7 +347,7 @@ export default function AdminSolicitacoesPage() {
             </div>
             <nav
               aria-label="Navegação administrativa"
-              className="grid grid-cols-2 divide-x divide-gray-200 lg:grid-cols-1 lg:divide-x-0 lg:divide-y"
+              className="grid grid-cols-2 divide-x divide-y divide-gray-200 sm:grid-cols-3 lg:grid-cols-1 lg:divide-x-0"
             >
               <button
                 type="button"
@@ -369,318 +390,402 @@ export default function AdminSolicitacoesPage() {
                   {totalProfissionais}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setSecaoAtiva("planos")}
+                className={`flex cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                  secaoAtiva === "planos"
+                    ? "bg-brand text-white"
+                    : "bg-white text-dark hover:bg-gray-50"
+                }`}
+              >
+                <span>Planos</span>
+                <span
+                  className={`px-2 py-0.5 text-xs ${
+                    secaoAtiva === "planos"
+                      ? "bg-white/20 text-white"
+                      : "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalPlanos}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSecaoAtiva("exercicios")}
+                className={`flex cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                  secaoAtiva === "exercicios"
+                    ? "bg-brand text-white"
+                    : "bg-white text-dark hover:bg-gray-50"
+                }`}
+              >
+                <span>Exercícios</span>
+                <span
+                  className={`px-2 py-0.5 text-xs ${
+                    secaoAtiva === "exercicios"
+                      ? "bg-white/20 text-white"
+                      : "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalExercicios}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSecaoAtiva("planos-treino")}
+                className={`flex cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                  secaoAtiva === "planos-treino"
+                    ? "bg-brand text-white"
+                    : "bg-white text-dark hover:bg-gray-50"
+                }`}
+              >
+                <span>Planos de treino</span>
+                <span
+                  className={`px-2 py-0.5 text-xs ${
+                    secaoAtiva === "planos-treino"
+                      ? "bg-white/20 text-white"
+                      : "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalPlanosTreino}
+                </span>
+              </button>
             </nav>
           </aside>
 
           <div className="flex min-w-0 flex-col gap-6">
             {secaoAtiva === "profissionais" ? (
               <AdminProfissionais onTotalChange={setTotalProfissionais} />
+            ) : secaoAtiva === "planos" ? (
+              <AdminPlanos onTotalChange={setTotalPlanos} />
+            ) : secaoAtiva === "exercicios" ? (
+              <AdminExercicios onTotalChange={setTotalExercicios} />
+            ) : secaoAtiva === "planos-treino" ? (
+              <AdminPlanosTreino onTotalChange={setTotalPlanosTreino} />
             ) : (
               <>
                 <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="border border-gray-200 p-4 sm:p-5">
-            <p className="text-sm text-gray-500">Pendentes</p>
-            <p className="mt-2 text-3xl font-bold text-dark">
-              {pendentes.length}
-            </p>
-          </div>
+                  <div className="border border-gray-200 p-4 sm:p-5">
+                    <p className="text-sm text-gray-500">Pendentes</p>
+                    <p className="mt-2 text-3xl font-bold text-dark">
+                      {pendentes.length}
+                    </p>
+                  </div>
 
-          <div className="border border-gray-200 p-4 sm:p-5">
-            <p className="text-sm text-gray-500">Assinaturas ativas</p>
-            <p className="mt-2 text-3xl font-bold text-dark">{ativas.length}</p>
-          </div>
+                  <div className="border border-gray-200 p-4 sm:p-5">
+                    <p className="text-sm text-gray-500">Assinaturas ativas</p>
+                    <p className="mt-2 text-3xl font-bold text-dark">
+                      {ativas.length}
+                    </p>
+                  </div>
 
-          <div className="border border-gray-200 p-4 sm:p-5">
-            <p className="text-sm text-gray-500">Receita mensal</p>
-            <p className="mt-2 text-3xl font-bold text-dark">
-              {formatarMoeda(receitaMensal)}
-            </p>
-          </div>
+                  <div className="border border-gray-200 p-4 sm:p-5">
+                    <p className="text-sm text-gray-500">Receita mensal</p>
+                    <p className="mt-2 text-3xl font-bold text-dark">
+                      {formatarMoeda(receitaMensal)}
+                    </p>
+                  </div>
 
-          <div className="border border-gray-200 p-4 sm:p-5">
-            <p className="text-sm text-gray-500">Canceladas / Expiradas</p>
-            <p className="mt-2 text-3xl font-bold text-dark">
-              {canceladas.length}
-            </p>
-          </div>
-        </section>
+                  <div className="border border-gray-200 p-4 sm:p-5">
+                    <p className="text-sm text-gray-500">
+                      Canceladas / Expiradas
+                    </p>
+                    <p className="mt-2 text-3xl font-bold text-dark">
+                      {canceladas.length}
+                    </p>
+                  </div>
+                </section>
 
-        {mensagem && (
-          <div
-            role="status"
-            className={`border-l-4 p-4 text-sm font-medium ${
-              mensagem.tipo === "sucesso"
-                ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                : "border-red-600 bg-red-50 text-red-700"
-            }`}
-          >
-            {mensagem.texto}
-          </div>
-        )}
-
-        <section className="border border-gray-200 bg-white">
-          <div className="flex flex-col justify-between gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:px-5">
-            <h2 className="text-base font-semibold text-dark">
-              Solicitações aguardando aprovação
-            </h2>
-
-            <span
-              className={`text-sm font-medium ${
-                pendentes.length > 0 ? "text-amber-700" : "text-gray-500"
-              }`}
-            >
-              {pendentes.length} pendente(s)
-            </span>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            {carregando ? (
-              <p className="py-4 text-sm text-gray-500">
-                Carregando solicitações...
-              </p>
-            ) : pendentes.length === 0 ? (
-              <div className="py-8 text-center">
-                <p className="text-sm font-semibold text-dark">
-                  Nenhuma solicitação pendente no momento
-                </p>
-                <p className="mt-1 text-xs text-gray-500">
-                  Novos cadastros com solicitação de plano aparecerão aqui.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-gray-200">
-                {pendentes.map((item) => {
-                  const assinaturaAtivaDoUsuario = assinaturas.find(
-                    (a) =>
-                      a.usuarioId === item.usuarioId && a.status === "ATIVA",
-                  );
-
-                  const ehCancelamento = Boolean(
-                    assinaturaAtivaDoUsuario &&
-                    assinaturaAtivaDoUsuario.planoId === item.planoId,
-                  );
-
-                  const ehTroca = Boolean(
-                    assinaturaAtivaDoUsuario &&
-                    assinaturaAtivaDoUsuario.planoId !== item.planoId,
-                  );
-
-                  return (
-                    <article
-                      key={item.id}
-                      className="py-5 first:pt-0 last:pb-0"
-                    >
-                      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                        <div>
-                          <h3 className="text-base font-semibold text-dark">
-                            {item.usuario?.nome || `Usuário #${item.usuarioId}`}
-                          </h3>
-
-                          <p className="mt-1 text-xs text-gray-500">
-                            {item.usuario?.email || "Sem e-mail"} • Inscrição #
-                            {item.id}
-                          </p>
-                        </div>
-
-                        <span className="text-sm font-medium text-amber-700">
-                          {ehCancelamento
-                            ? "Cancelamento • Pendente"
-                            : ehTroca
-                              ? "Troca de plano • Pendente"
-                              : "Novo plano • Pendente"}
-                        </span>
-                      </div>
-
-                      <div className="my-4 border-t border-gray-200" />
-
-                      <dl className="space-y-3">
-                        {ehTroca && assinaturaAtivaDoUsuario && (
-                          <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
-                            <dt className="text-sm text-gray-500">
-                              Plano atual
-                            </dt>
-                            <dd className="text-sm font-medium text-dark sm:text-right">
-                              {assinaturaAtivaDoUsuario.plano?.nome ||
-                                `Plano #${assinaturaAtivaDoUsuario.planoId}`}
-                            </dd>
-                          </div>
-                        )}
-
-                        <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
-                          <dt className="text-sm text-gray-500">
-                            {ehCancelamento
-                              ? "Plano a cancelar"
-                              : "Plano solicitado"}
-                          </dt>
-                          <dd className="text-sm font-medium text-dark sm:text-right">
-                            {item.plano?.nome || `Plano #${item.planoId}`}
-                          </dd>
-                        </div>
-
-                        <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
-                          <dt className="text-sm text-gray-500">
-                            Valor mensal
-                          </dt>
-                          <dd className="text-sm font-semibold text-dark sm:text-right">
-                            {item.plano?.preco
-                              ? `${formatarMoeda(Number(item.plano.preco))}/mês`
-                              : "—"}
-                          </dd>
-                        </div>
-
-                        <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
-                          <dt className="text-sm text-gray-500">
-                            Data da solicitação
-                          </dt>
-                          <dd className="text-sm text-dark sm:text-right">
-                            {new Date(item.dataInicio).toLocaleDateString(
-                              "pt-BR",
-                            )}
-                          </dd>
-                        </div>
-                      </dl>
-
-                      <div className="mt-5 grid gap-2 sm:grid-cols-2">
-                        <button
-                          type="button"
-                          disabled={processandoId === item.id}
-                          onClick={() => handleAprovar(item.id)}
-                          className="bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {processandoId === item.id
-                            ? "Processando..."
-                            : ehCancelamento
-                              ? "Aprovar cancelamento"
-                              : "Aprovar plano"}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={processandoId === item.id}
-                          onClick={() => handleRecusar(item.id)}
-                          className="border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition-colors hover:border-red-600 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {ehCancelamento
-                            ? "Recusar cancelamento"
-                            : "Recusar solicitação"}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="border border-gray-200 bg-white">
-          <div className="flex flex-col justify-between gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:px-5">
-            <h2 className="text-base font-semibold text-dark">
-              Todas as assinaturas
-            </h2>
-
-            <button
-              type="button"
-              disabled={atualizando}
-              onClick={handleAtualizarLista}
-              className="border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {atualizando ? "Atualizando..." : "Atualizar lista"}
-            </button>
-          </div>
-
-          <div className="p-4 sm:p-5">
-            <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex flex-wrap gap-2">
-                {["TODAS", "PENDENTE", "ATIVA", "CANCELADA"].map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setFiltroStatus(st)}
-                    aria-pressed={filtroStatus === st}
-                    className={`border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                      filtroStatus === st
-                        ? "border-gray-800 bg-gray-800 text-white"
-                        : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                {mensagem && (
+                  <div
+                    role="status"
+                    className={`border-l-4 p-4 text-sm font-medium ${
+                      mensagem.tipo === "sucesso"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-800"
+                        : "border-red-600 bg-red-50 text-red-700"
                     }`}
                   >
-                    {st === "TODAS"
-                      ? "Todas"
-                      : st.charAt(0) + st.slice(1).toLowerCase()}
-                  </button>
-                ))}
-              </div>
+                    {mensagem.texto}
+                  </div>
+                )}
 
-              <input
-                type="text"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar por aluno, e-mail ou plano..."
-                aria-label="Buscar assinaturas"
-                className="w-full border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-dark placeholder:text-gray-400 focus:border-brand focus:outline-none lg:max-w-80"
-              />
-            </div>
+                <section className="border border-gray-200 bg-white">
+                  <div className="flex flex-col justify-between gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:px-5">
+                    <h2 className="text-base font-semibold text-dark">
+                      Solicitações aguardando aprovação
+                    </h2>
 
-            {listaFiltrada.length === 0 ? (
-              <p className="py-6 text-sm text-gray-500">
-                Nenhuma assinatura encontrada para esse filtro.
-              </p>
-            ) : (
-              <div className="divide-y divide-gray-200">
-                {listaFiltrada.map((item) => (
-                  <article
-                    key={item.id}
-                    className="flex flex-col justify-between gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-dark">
-                        {item.usuario?.nome || `Usuário #${item.usuarioId}`}{" "}
-                        <span className="font-normal text-gray-500">
-                          ({item.usuario?.email || "—"})
-                        </span>
+                    <span
+                      className={`text-sm font-medium ${
+                        pendentes.length > 0
+                          ? "text-amber-700"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      {pendentes.length} pendente(s)
+                    </span>
+                  </div>
+
+                  <div className="p-4 sm:p-5">
+                    {carregando ? (
+                      <p className="py-4 text-sm text-gray-500">
+                        Carregando solicitações...
                       </p>
+                    ) : pendentes.length === 0 ? (
+                      <div className="py-8 text-center">
+                        <p className="text-sm font-semibold text-dark">
+                          Nenhuma solicitação pendente no momento
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                          Novos cadastros com solicitação de plano aparecerão
+                          aqui.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-gray-200">
+                        {pendentes.map((item) => {
+                          const assinaturaAtivaDoUsuario = assinaturas.find(
+                            (a) =>
+                              a.usuarioId === item.usuarioId &&
+                              a.status === "ATIVA",
+                          );
 
-                      <p className="mt-1 text-xs leading-5 text-gray-500">
-                        Plano: {item.plano?.nome || "—"} •{" "}
-                        {item.plano?.preco
-                          ? `${formatarMoeda(Number(item.plano.preco))}/mês`
-                          : "—"}{" "}
-                        • Início:{" "}
-                        {new Date(item.dataInicio).toLocaleDateString("pt-BR")}
-                      </p>
+                          const ehCancelamento = Boolean(
+                            assinaturaAtivaDoUsuario &&
+                            assinaturaAtivaDoUsuario.planoId === item.planoId,
+                          );
+
+                          const ehTroca = Boolean(
+                            assinaturaAtivaDoUsuario &&
+                            assinaturaAtivaDoUsuario.planoId !== item.planoId,
+                          );
+
+                          return (
+                            <article
+                              key={item.id}
+                              className="py-5 first:pt-0 last:pb-0"
+                            >
+                              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                                <div>
+                                  <h3 className="text-base font-semibold text-dark">
+                                    {item.usuario?.nome ||
+                                      `Usuário #${item.usuarioId}`}
+                                  </h3>
+
+                                  <p className="mt-1 text-xs text-gray-500">
+                                    {item.usuario?.email || "Sem e-mail"} •
+                                    Inscrição #{item.id}
+                                  </p>
+                                </div>
+
+                                <span className="text-sm font-medium text-amber-700">
+                                  {ehCancelamento
+                                    ? "Cancelamento • Pendente"
+                                    : ehTroca
+                                      ? "Troca de plano • Pendente"
+                                      : "Novo plano • Pendente"}
+                                </span>
+                              </div>
+
+                              <div className="my-4 border-t border-gray-200" />
+
+                              <dl className="space-y-3">
+                                {ehTroca && assinaturaAtivaDoUsuario && (
+                                  <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
+                                    <dt className="text-sm text-gray-500">
+                                      Plano atual
+                                    </dt>
+                                    <dd className="text-sm font-medium text-dark sm:text-right">
+                                      {assinaturaAtivaDoUsuario.plano?.nome ||
+                                        `Plano #${assinaturaAtivaDoUsuario.planoId}`}
+                                    </dd>
+                                  </div>
+                                )}
+
+                                <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
+                                  <dt className="text-sm text-gray-500">
+                                    {ehCancelamento
+                                      ? "Plano a cancelar"
+                                      : "Plano solicitado"}
+                                  </dt>
+                                  <dd className="text-sm font-medium text-dark sm:text-right">
+                                    {item.plano?.nome ||
+                                      `Plano #${item.planoId}`}
+                                  </dd>
+                                </div>
+
+                                <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
+                                  <dt className="text-sm text-gray-500">
+                                    Valor mensal
+                                  </dt>
+                                  <dd className="text-sm font-semibold text-dark sm:text-right">
+                                    {item.plano?.preco
+                                      ? `${formatarMoeda(Number(item.plano.preco))}/mês`
+                                      : "—"}
+                                  </dd>
+                                </div>
+
+                                <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
+                                  <dt className="text-sm text-gray-500">
+                                    Data da solicitação
+                                  </dt>
+                                  <dd className="text-sm text-dark sm:text-right">
+                                    {new Date(
+                                      item.dataInicio,
+                                    ).toLocaleDateString("pt-BR")}
+                                  </dd>
+                                </div>
+                              </dl>
+
+                              <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                                <button
+                                  type="button"
+                                  disabled={processandoId === item.id}
+                                  onClick={() => handleAprovar(item.id)}
+                                  className="bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {processandoId === item.id
+                                    ? "Processando..."
+                                    : ehCancelamento
+                                      ? "Aprovar cancelamento"
+                                      : "Aprovar plano"}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={processandoId === item.id}
+                                  onClick={() => handleRecusar(item.id)}
+                                  className="border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition-colors hover:border-red-600 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {ehCancelamento
+                                    ? "Recusar cancelamento"
+                                    : "Recusar solicitação"}
+                                </button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                <section className="border border-gray-200 bg-white">
+                  <div className="flex flex-col justify-between gap-3 border-b border-gray-200 p-4 sm:flex-row sm:items-center sm:px-5">
+                    <h2 className="text-base font-semibold text-dark">
+                      Todas as assinaturas
+                    </h2>
+
+                    <button
+                      type="button"
+                      disabled={atualizando}
+                      onClick={handleAtualizarLista}
+                      className="border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {atualizando ? "Atualizando..." : "Atualizar lista"}
+                    </button>
+                  </div>
+
+                  <div className="p-4 sm:p-5">
+                    <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="flex flex-wrap gap-2">
+                        {["TODAS", "PENDENTE", "ATIVA", "CANCELADA"].map(
+                          (st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => setFiltroStatus(st)}
+                              aria-pressed={filtroStatus === st}
+                              className={`border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                                filtroStatus === st
+                                  ? "border-gray-800 bg-gray-800 text-white"
+                                  : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                              }`}
+                            >
+                              {st === "TODAS"
+                                ? "Todas"
+                                : st.charAt(0) + st.slice(1).toLowerCase()}
+                            </button>
+                          ),
+                        )}
+                      </div>
+
+                      <input
+                        type="text"
+                        value={busca}
+                        onChange={(e) => setBusca(e.target.value)}
+                        placeholder="Buscar por aluno, e-mail ou plano..."
+                        aria-label="Buscar assinaturas"
+                        className="w-full border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-dark placeholder:text-gray-400 focus:border-brand focus:outline-none lg:max-w-80"
+                      />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span
-                        className={`text-xs font-semibold ${
-                          item.status === "PENDENTE"
-                            ? "text-amber-700"
-                            : item.status === "CANCELADA" ||
-                                item.status === "EXPIRADA"
-                              ? "text-gray-500"
-                              : "text-emerald-700"
-                        }`}
-                      >
-                        {item.status}
-                      </span>
+                    {listaFiltrada.length === 0 ? (
+                      <p className="py-6 text-sm text-gray-500">
+                        Nenhuma assinatura encontrada para esse filtro.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-gray-200">
+                        {listaFiltrada.map((item) => (
+                          <article
+                            key={item.id}
+                            className="flex flex-col justify-between gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                          >
+                            <div>
+                              <p className="text-sm font-semibold text-dark">
+                                {item.usuario?.nome ||
+                                  `Usuário #${item.usuarioId}`}{" "}
+                                <span className="font-normal text-gray-500">
+                                  ({item.usuario?.email || "—"})
+                                </span>
+                              </p>
 
-                      {item.status === "PENDENTE" && (
-                        <button
-                          type="button"
-                          disabled={processandoId === item.id}
-                          onClick={() => handleAprovar(item.id)}
-                          className="bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#6d28d9] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Aprovar
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
+                              <p className="mt-1 text-xs leading-5 text-gray-500">
+                                Plano: {item.plano?.nome || "—"} •{" "}
+                                {item.plano?.preco
+                                  ? `${formatarMoeda(Number(item.plano.preco))}/mês`
+                                  : "—"}{" "}
+                                • Início:{" "}
+                                {new Date(item.dataInicio).toLocaleDateString(
+                                  "pt-BR",
+                                )}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3">
+                              <span
+                                className={`text-xs font-semibold ${
+                                  item.status === "PENDENTE"
+                                    ? "text-amber-700"
+                                    : item.status === "CANCELADA" ||
+                                        item.status === "EXPIRADA"
+                                      ? "text-gray-500"
+                                      : "text-emerald-700"
+                                }`}
+                              >
+                                {item.status}
+                              </span>
+
+                              {item.status === "PENDENTE" && (
+                                <button
+                                  type="button"
+                                  disabled={processandoId === item.id}
+                                  onClick={() => handleAprovar(item.id)}
+                                  className="bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#6d28d9] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  Aprovar
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </section>
               </>
             )}
           </div>

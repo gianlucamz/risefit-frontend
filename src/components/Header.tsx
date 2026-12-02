@@ -10,18 +10,58 @@ import {
   useUsuarioLogado,
 } from "@/lib/sessao";
 
+function AvatarUsuario({
+  urlFoto,
+  inicial,
+  tamanhoClass,
+  textoClass,
+}: {
+  urlFoto: string | null;
+  inicial: string;
+  tamanhoClass: string;
+  textoClass: string;
+}) {
+  const [erroImagem, setErroImagem] = useState(false);
+
+  if (urlFoto && !erroImagem) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={urlFoto}
+        alt="Foto de perfil"
+        onError={() => setErroImagem(true)}
+        className={`${tamanhoClass} shrink-0 rounded-full object-cover shadow-sm ring-1 ring-white/20`}
+      />
+    );
+  }
+
+  return (
+    <span
+      className={`flex ${tamanhoClass} shrink-0 items-center justify-center rounded-full bg-brand ${textoClass} font-bold text-white shadow-sm`}
+    >
+      {inicial}
+    </span>
+  );
+}
+
 export default function Header() {
   const router = useRouter();
   const [menuAberto, setMenuAberto] = useState(false);
   const [dropdownAberto, setDropdownAberto] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Identificação reativa da sessão via useSyncExternalStore sem setStates síncronos
   const usuario = useUsuarioLogado();
   const logado = Boolean(usuario);
   const primeiroNome = obterPrimeiroNome(usuario) ?? (logado ? "aluno" : null);
+  const inicial = primeiroNome ? primeiroNome.charAt(0).toUpperCase() : "A";
+  const urlFoto =
+    typeof usuario?.urlFoto === "string" && usuario.urlFoto.trim()
+      ? usuario.urlFoto.trim()
+      : null;
+  const isAdmin =
+    typeof usuario?.cargo === "string" &&
+    usuario.cargo.toUpperCase() === "ADMIN";
 
-  // Fecha o dropdown ao clicar fora dele
   useEffect(() => {
     function handleClickFora(event: MouseEvent | TouchEvent) {
       if (
@@ -116,9 +156,13 @@ export default function Header() {
                 aria-haspopup="true"
                 className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-white/20 bg-white/5 py-1.5 px-3.5 text-base font-semibold text-white transition-all duration-200 hover:border-brand hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-white shadow-sm">
-                  {primeiroNome ? primeiroNome.charAt(0).toUpperCase() : "A"}
-                </span>
+                <AvatarUsuario
+                  key={urlFoto || "sem-foto-desktop"}
+                  urlFoto={urlFoto}
+                  inicial={inicial}
+                  tamanhoClass="h-7 w-7"
+                  textoClass="text-xs"
+                />
                 <span>Olá, {primeiroNome}</span>
                 <svg
                   className={`h-4 w-4 transition-transform duration-200 ${
@@ -137,12 +181,11 @@ export default function Header() {
                 </svg>
               </button>
 
-              {/* Caixinha Popover / Dropdown flutuante */}
               {dropdownAberto && (
                 <div className="absolute right-0 mt-2.5 w-60 rounded-xl border border-white/15 bg-[#12131b] p-1.5 text-sm text-gray-200 shadow-2xl backdrop-blur-md z-50">
                   <div className="px-3.5 py-2.5 border-b border-white/10 mb-1">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                      Conta RiseFit
+                      Conta RiseFit{isAdmin ? " (administrador)" : ""}
                     </p>
                     <p className="mt-0.5 text-sm font-bold text-white truncate">
                       {usuario?.nome || primeiroNome}
@@ -257,7 +300,6 @@ export default function Header() {
         </button>
       </div>
 
-      {/* Menu Mobile */}
       {menuAberto && (
         <nav className="flex flex-col gap-4 border-t border-white/10 px-6 py-6 text-lg lg:hidden bg-[#0b0c12]">
           <Link href="/" onClick={fecharMenu}>
@@ -287,9 +329,13 @@ export default function Header() {
           {logado ? (
             <div className="mt-2 flex flex-col gap-3 rounded-xl border border-white/15 bg-white/5 p-4 text-base">
               <div className="flex items-center gap-3 border-b border-white/10 pb-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">
-                  {primeiroNome ? primeiroNome.charAt(0).toUpperCase() : "A"}
-                </span>
+                <AvatarUsuario
+                  key={urlFoto || "sem-foto-mobile"}
+                  urlFoto={urlFoto}
+                  inicial={inicial}
+                  tamanhoClass="h-9 w-9"
+                  textoClass="text-sm"
+                />
                 <div>
                   <p className="font-semibold text-white">
                     Olá, {primeiroNome}
