@@ -184,6 +184,7 @@ export interface UsuarioDetalhes {
     telefone: string;
     cpf?: string | null;
     sexo?: string | null;
+    urlFoto?: string | null;
     dataNascimento?: string;
     cargo?: string;
     planoId?: number | null;
