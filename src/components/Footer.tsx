@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import SomenteVisitante from "./SomenteVisitante";
 
-// Colunas de links do rodapé (mesma ordem do layout). Para mudar links, é só editar aqui.
 const colunas = [
   {
     titulo: "NAVEGAÇÃO",
@@ -82,9 +81,8 @@ export default function Footer() {
 
   return (
     <footer className="hidden bg-[#0a0c11] text-white lg:block">
-      <div className="relative mx-auto max-w-360 px-6 pt-8 pb-8 lg:grid lg:min-h-44 lg:grid-cols-[423px_196px_189px_188px_1fr] lg:px-0 lg:pt-6 lg:pb-0 lg:pl-12.75">
-        {/* Logo + endereço */}
-        <div className="lg:pt-2.25">
+      <div className="relative mx-auto max-w-360 px-6 pt-8 pb-8 lg:mx-0 lg:flex lg:min-h-44 lg:max-w-none lg:items-start lg:justify-between lg:px-8 lg:pt-6 lg:pb-6">
+        <div className="shrink-0 lg:pt-2.25">
           <Link
             href="/"
             aria-label="RiseFit - página inicial"
@@ -118,10 +116,9 @@ export default function Footer() {
           </address>
         </div>
 
-        {/* Colunas de links */}
-        <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4 lg:contents">
+        <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4 lg:mt-0 lg:flex lg:flex-1 lg:items-start lg:justify-center lg:gap-14 lg:px-6 xl:gap-20">
           {colunas.map((coluna) => (
-            <div key={coluna.titulo}>
+            <div key={coluna.titulo} className="min-w-28">
               <h3 className="text-sm leading-5">{coluna.titulo}</h3>
               <ul className="mt-2.5 flex flex-col gap-3 text-[13px] leading-4 lg:gap-1.75 lg:text-[11px] lg:leading-3.5">
                 {coluna.links.map((link) => {
@@ -143,7 +140,7 @@ export default function Footer() {
           ))}
         </div>
 
-        <div className="mt-8 flex items-center gap-4.5 lg:absolute lg:right-10.25 lg:bottom-4.5 lg:mt-0">
+        <div className="mt-8 flex shrink-0 items-center gap-4.5 lg:mt-0 lg:self-end">
           {redesSociais.map((rede) => (
             <a
               key={rede.nome}
@@ -168,7 +165,7 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-white/40">
-        <p className="flex h-12.75 items-center px-5 text-[11px]">
+        <p className="flex h-12.75 items-center px-5 text-[11px] lg:px-8">
           © {ano} RiseFit. Todos os direitos reservados.
         </p>
       </div>

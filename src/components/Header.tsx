@@ -97,7 +97,7 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-50 bg-[#0b0c12] text-white">
-      <div className="relative mx-auto flex h-8.75 max-w-360 items-center justify-between pr-1 pl-2.5 lg:h-25.5 lg:pr-12.25 lg:pl-11.25">
+      <div className="relative mx-auto flex h-8.75 max-w-360 items-center justify-between pr-1 pl-2.5 lg:h-25.5 lg:mx-0 lg:max-w-none lg:px-8">
         <Link
           href="/"
           className="shrink-0"
