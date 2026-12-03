@@ -1,5 +1,8 @@
 import type { ProdutoAPI } from "@/services/api";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
 export type CategoriaId =
   | "roupas"
   | "suplementos"
@@ -68,7 +71,30 @@ export function produtoPorId(id: number) {
   return produtos.find((p) => p.id === id);
 }
 
-function inferirCategoriaProduto(nome: string, descricao?: string | null): CategoriaId {
+function resolverUrlImagem(url?: string | null): string | undefined {
+  const limpa = url?.trim();
+  if (!limpa) return undefined;
+
+  if (
+    limpa.startsWith("http://") ||
+    limpa.startsWith("https://") ||
+    limpa.startsWith("blob:") ||
+    limpa.startsWith("data:")
+  ) {
+    return limpa;
+  }
+
+  if (limpa.startsWith("/uploads/")) {
+    return `${API_BASE_URL}${limpa}`;
+  }
+
+  return limpa;
+}
+
+function inferirCategoriaProduto(
+  nome: string,
+  descricao?: string | null,
+): CategoriaId {
   const texto = `${nome} ${descricao ?? ""}`
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -114,10 +140,7 @@ function inferirCategoriaProduto(nome: string, descricao?: string | null): Categ
 
 export function mapearProdutoAPI(item: ProdutoAPI): Produto {
   const precoNumero = Number(item.preco);
-  const urlImagemLimpa =
-    typeof item.urlImagem === "string" && item.urlImagem.trim()
-      ? item.urlImagem.trim()
-      : undefined;
+  const imagemResolvida = resolverUrlImagem(item.urlImagem);
 
   return {
     id: item.id,
@@ -126,7 +149,7 @@ export function mapearProdutoAPI(item: ProdutoAPI): Produto {
     preco: Number.isFinite(precoNumero) ? precoNumero : 0,
     estoque: typeof item.estoque === "number" ? item.estoque : 0,
     categoria: inferirCategoriaProduto(item.nome, item.descricao),
-    imagem: urlImagemLimpa,
+    imagem: imagemResolvida,
     detalhe:
       typeof item.estoque === "number"
         ? item.estoque > 0

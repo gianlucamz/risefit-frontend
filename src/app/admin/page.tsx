@@ -5,6 +5,7 @@ import Link from "next/link";
 import AdminExercicios from "@/components/AdminExercicios";
 import AdminPlanos from "@/components/AdminPlanos";
 import AdminPlanosTreino from "@/components/AdminPlanosTreino";
+import AdminProdutos from "@/components/AdminProdutos";
 import AdminProfissionais from "@/components/AdminProfissionais";
 import { formatarMoeda } from "@/data/aluno";
 import { useUsuarioLogado } from "@/lib/sessao";
@@ -12,6 +13,7 @@ import {
   obterExerciciosAPI,
   obterPlanosAPI,
   obterPlanosTreinoAPI,
+  obterProdutosAPI,
   obterProfissionaisAPI,
 } from "@/services/api";
 
@@ -45,7 +47,8 @@ type SecaoAdmin =
   | "profissionais"
   | "planos"
   | "exercicios"
-  | "planos-treino";
+  | "planos-treino"
+  | "produtos";
 
 export default function AdminSolicitacoesPage() {
   const usuarioSessao = useUsuarioLogado();
@@ -55,6 +58,7 @@ export default function AdminSolicitacoesPage() {
   const [totalPlanos, setTotalPlanos] = useState(0);
   const [totalExercicios, setTotalExercicios] = useState(0);
   const [totalPlanosTreino, setTotalPlanosTreino] = useState(0);
+  const [totalProdutos, setTotalProdutos] = useState(0);
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoAdmin>("assinaturas");
   const [filtroStatus, setFiltroStatus] = useState("TODAS");
   const [busca, setBusca] = useState("");
@@ -99,6 +103,7 @@ export default function AdminSolicitacoesPage() {
       obterPlanosAPI().catch(() => []),
       obterExerciciosAPI().catch(() => []),
       obterPlanosTreinoAPI().catch(() => []),
+      obterProdutosAPI(true).catch(() => []),
     ])
       .then(
         ([
@@ -107,6 +112,7 @@ export default function AdminSolicitacoesPage() {
           dadosPlanos,
           dadosExercicios,
           dadosPlanosTreino,
+          dadosProdutos,
         ]) => {
           if (!ativo) return;
           setAssinaturas(dadosAssinaturas);
@@ -114,6 +120,7 @@ export default function AdminSolicitacoesPage() {
           setTotalPlanos(dadosPlanos.length);
           setTotalExercicios(dadosExercicios.length);
           setTotalPlanosTreino(dadosPlanosTreino.length);
+          setTotalProdutos(dadosProdutos.length);
         },
       )
       .catch((e) => {
@@ -323,6 +330,11 @@ export default function AdminSolicitacoesPage() {
         descricao:
           "Vincule planos de treino a usuários e monte a rotina com exercícios cadastrados.",
       },
+      produtos: {
+        titulo: "Gestão de Produtos",
+        descricao:
+          "Visualize, cadastre, edite, reative ou remova produtos e estoques da Loja RiseFit.",
+      },
     };
 
   return (
@@ -453,6 +465,27 @@ export default function AdminSolicitacoesPage() {
                   {totalPlanosTreino}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setSecaoAtiva("produtos")}
+                className={`flex cursor-pointer items-center justify-between px-4 py-3 text-left text-sm font-semibold transition-colors ${
+                  secaoAtiva === "produtos"
+                    ? "bg-brand text-white"
+                    : "bg-white text-dark hover:bg-gray-50"
+                }`}
+              >
+                <span>Produtos</span>
+                <span
+                  className={`px-2 py-0.5 text-xs ${
+                    secaoAtiva === "produtos"
+                      ? "bg-white/20 text-white"
+                      : "bg-gray-100 text-gray-700"
+                  }`}
+                >
+                  {totalProdutos}
+                </span>
+              </button>
             </nav>
           </aside>
 
@@ -465,6 +498,8 @@ export default function AdminSolicitacoesPage() {
               <AdminExercicios onTotalChange={setTotalExercicios} />
             ) : secaoAtiva === "planos-treino" ? (
               <AdminPlanosTreino onTotalChange={setTotalPlanosTreino} />
+            ) : secaoAtiva === "produtos" ? (
+              <AdminProdutos onTotalChange={setTotalProdutos} />
             ) : (
               <>
                 <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">

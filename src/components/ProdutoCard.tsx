@@ -33,6 +33,7 @@ export default function ProdutoCard({ produto }: { produto: Produto }) {
             src={produto.imagem!}
             alt=""
             fill
+            unoptimized
             sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
             className="object-contain p-3"
             onError={() => setImagemFalhou(true)}
