@@ -874,6 +874,8 @@ export interface AtualizarExercicioPayload {
 
 export interface ItemPlanoTreinoPayload {
     exercicioId: number;
+    dia?: number;
+    tituloDia?: string | null;
     ordem?: number;
     series: number;
     repeticoes: string;
@@ -894,6 +896,8 @@ export interface PlanoTreinoExercicioAPI {
     id: number;
     planoTreinoId: number;
     exercicioId: number;
+    dia?: number;
+    tituloDia?: string | null;
     ordem: number;
     series: number;
     repeticoes: string;
@@ -901,6 +905,14 @@ export interface PlanoTreinoExercicioAPI {
     descansoSeg?: number | null;
     observacoes?: string | null;
     exercicio?: ExercicioAPI;
+}
+
+export interface DivisaoPlanoTreinoAPI {
+    dia: number;
+    letra: string;
+    codigo: string;
+    titulo: string;
+    exercicios: PlanoTreinoExercicioAPI[];
 }
 
 export interface PlanoTreinoAPI {
@@ -917,6 +929,7 @@ export interface PlanoTreinoAPI {
         email: string;
     };
     exercicios?: PlanoTreinoExercicioAPI[];
+    divisoes?: DivisaoPlanoTreinoAPI[];
 }
 
 export interface UsuarioResumoAPI {
