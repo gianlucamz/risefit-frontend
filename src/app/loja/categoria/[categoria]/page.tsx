@@ -192,9 +192,7 @@ export default function CategoriaLojaPage() {
             </div>
           ) : linhasDeProdutos.length === 0 ? (
             <p className="mt-12 rounded-2xl bg-white p-8 text-center text-sm text-gray-600 shadow-sm">
-              {busca.trim()
-                ? "Nenhum produto encontrado com esse termo nesta categoria."
-                : "Nenhum produto cadastrado nesta categoria no momento."}
+              Nenhum produto encontrado.
             </p>
           ) : (
             <div className="mt-12 space-y-8">

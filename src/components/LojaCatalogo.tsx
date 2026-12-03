@@ -255,22 +255,18 @@ export default function LojaCatalogo() {
                 <CarrosselProdutos lista={produtosEmAlta} />
               </Secao>
 
-              {produtosPorCategoria.map((grupo) => (
-                <Secao
-                  key={grupo.id}
-                  titulo={grupo.rotulo}
-                  id={`categoria-${grupo.id}`}
-                  hrefVerTodos={`/loja/categoria/${grupo.id}`}
-                >
-                  {grupo.produtos.length > 0 ? (
+              {produtosPorCategoria
+                .filter((grupo) => grupo.produtos.length > 0)
+                .map((grupo) => (
+                  <Secao
+                    key={grupo.id}
+                    titulo={grupo.rotulo}
+                    id={`categoria-${grupo.id}`}
+                    hrefVerTodos={`/loja/categoria/${grupo.id}`}
+                  >
                     <CarrosselProdutos lista={grupo.produtos} />
-                  ) : (
-                    <p className="rounded-2xl bg-white p-6 text-sm text-gray-500 shadow-sm">
-                      Nenhum produto cadastrado nesta categoria no momento.
-                    </p>
-                  )}
-                </Secao>
-              ))}
+                  </Secao>
+                ))}
             </>
           )}
         </div>
