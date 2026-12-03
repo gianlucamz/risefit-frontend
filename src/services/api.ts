@@ -1072,10 +1072,19 @@ export async function atualizarPesoProgressoAPI(
     );
 }
 
+
+export type CategoriaProdutoAPI =
+    | 'ROUPAS'
+    | 'SUPLEMENTOS'
+    | 'ACESSORIOS'
+    | 'CALCADOS'
+    | 'BOLSAS_E_MOCHILAS';
+
 export interface ProdutoAPI {
     id: number;
     nome: string;
     descricao?: string | null;
+    categoria?: CategoriaProdutoAPI | string | null;
     preco: string | number;
     estoque: number;
     urlImagem?: string | null;
@@ -1098,6 +1107,7 @@ export async function obterProdutosAPI(
 export interface CriarProdutoPayload {
     nome: string;
     descricao?: string;
+    categoria?: CategoriaProdutoAPI | string;
     preco: number;
     estoque: number;
     urlImagem?: string;
@@ -1108,6 +1118,7 @@ export interface CriarProdutoPayload {
 export interface AtualizarProdutoPayload {
     nome?: string;
     descricao?: string | null;
+    categoria?: CategoriaProdutoAPI | string | null;
     preco?: number;
     estoque?: number;
     urlImagem?: string | null;
@@ -1170,6 +1181,7 @@ export async function criarProdutoAPI(
             {
                 nome: payload.nome,
                 descricao: payload.descricao,
+                categoria: payload.categoria,
                 preco: payload.preco,
                 estoque: payload.estoque,
                 ativo: payload.ativo,
@@ -1184,6 +1196,7 @@ export async function criarProdutoAPI(
         body: JSON.stringify({
             nome: payload.nome,
             descricao: payload.descricao,
+            categoria: payload.categoria,
             preco: payload.preco,
             estoque: payload.estoque,
             urlImagem: payload.urlImagem,
@@ -1201,6 +1214,7 @@ export async function atualizarProdutoAPI(
             {
                 nome: payload.nome,
                 descricao: payload.descricao,
+                categoria: payload.categoria,
                 preco: payload.preco,
                 estoque: payload.estoque,
                 urlImagem: payload.urlImagem,
@@ -1216,6 +1230,7 @@ export async function atualizarProdutoAPI(
         body: JSON.stringify({
             nome: payload.nome,
             descricao: payload.descricao,
+            categoria: payload.categoria,
             preco: payload.preco,
             estoque: payload.estoque,
             urlImagem: payload.urlImagem,

@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatarMoeda } from "@/data/aluno";
 import {
+  categorias,
+  categoriaBancoParaId,
+  categoriaIdParaBanco,
+  type CategoriaId,
+} from "@/data/produtos";
+import {
   atualizarProdutoAPI,
   criarProdutoAPI,
   excluirProdutoAPI,
@@ -38,6 +44,12 @@ function resolverUrlImagemProduto(url?: string | null): string {
   return `${API_BASE_URL}/${limpa}`;
 }
 
+function obterRotuloCategoria(valor?: string | null): string {
+  const id = categoriaBancoParaId(valor);
+  if (!id) return "Sem categoria";
+  return categorias.find((c) => c.id === id)?.rotulo ?? "Sem categoria";
+}
+
 export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
   const [produtos, setProdutos] = useState<ProdutoAPI[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -50,6 +62,7 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
 
   // Formulário de criação
   const [nome, setNome] = useState("");
+  const [categoria, setCategoria] = useState<CategoriaId>(categorias[0].id);
   const [preco, setPreco] = useState("");
   const [estoque, setEstoque] = useState("10");
   const [descricao, setDescricao] = useState("");
@@ -60,6 +73,9 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
   // Edição inline
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [editNome, setEditNome] = useState("");
+  const [editCategoria, setEditCategoria] = useState<CategoriaId>(
+    categorias[0].id,
+  );
   const [editPreco, setEditPreco] = useState("");
   const [editEstoque, setEditEstoque] = useState("0");
   const [editDescricao, setEditDescricao] = useState("");
@@ -128,6 +144,13 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     };
   }, [onTotalChange]);
 
+  function notificar(tipo: "sucesso" | "erro", texto: string) {
+    setMensagem({ tipo, texto });
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   function limparArquivoCriar() {
     if (previewImagemCriar.startsWith("blob:")) {
       URL.revokeObjectURL(previewImagemCriar);
@@ -149,10 +172,10 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     if (!arquivo) return;
 
     if (!arquivo.type.startsWith("image/")) {
-      setMensagem({
-        tipo: "erro",
-        texto: "Selecione um arquivo de imagem válido (JPG, PNG, WEBP).",
-      });
+      notificar(
+        "erro",
+        "Selecione um arquivo de imagem válido (JPG, PNG, WEBP).",
+      );
       return;
     }
 
@@ -172,10 +195,10 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     if (!arquivo) return;
 
     if (!arquivo.type.startsWith("image/")) {
-      setMensagem({
-        tipo: "erro",
-        texto: "Selecione um arquivo de imagem válido (JPG, PNG, WEBP).",
-      });
+      notificar(
+        "erro",
+        "Selecione um arquivo de imagem válido (JPG, PNG, WEBP).",
+      );
       return;
     }
 
@@ -194,10 +217,10 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     try {
       await carregarLista();
     } catch (e) {
-      setMensagem({
-        tipo: "erro",
-        texto: e instanceof Error ? e.message : "Erro ao atualizar produtos.",
-      });
+      notificar(
+        "erro",
+        e instanceof Error ? e.message : "Erro ao atualizar produtos.",
+      );
     } finally {
       setAtualizando(false);
     }
@@ -211,19 +234,15 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     const estoqueNumero = Number(estoque);
 
     if (!Number.isFinite(precoNumero) || precoNumero <= 0) {
-      setMensagem({
-        tipo: "erro",
-        texto: "Informe um preço válido maior que zero.",
-      });
+      notificar("erro", "Informe um preço válido maior que zero.");
       return;
     }
 
     if (!Number.isInteger(estoqueNumero) || estoqueNumero < 0) {
-      setMensagem({
-        tipo: "erro",
-        texto:
-          "Informe um estoque válido (número inteiro igual ou maior que 0).",
-      });
+      notificar(
+        "erro",
+        "Informe um estoque válido (número inteiro igual ou maior que 0).",
+      );
       return;
     }
 
@@ -233,6 +252,7 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     try {
       const criado = await criarProdutoAPI({
         nome: nome.trim(),
+        categoria: categoriaIdParaBanco(categoria),
         preco: precoNumero,
         estoque: estoqueNumero,
         ...(descricao.trim() ? { descricao: descricao.trim() } : {}),
@@ -240,22 +260,22 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
       });
 
       setNome("");
+      setCategoria(categorias[0].id);
       setPreco("");
       setEstoque("10");
       setDescricao("");
       limparArquivoCriar();
 
       await carregarLista();
-      setMensagem({
-        tipo: "sucesso",
-        texto: `Produto "${criado.nome}" (#${criado.id}) cadastrado com sucesso!`,
-      });
+      notificar(
+        "sucesso",
+        `Produto "${criado.nome}" (#${criado.id}) cadastrado com sucesso!`,
+      );
     } catch (e) {
-      setMensagem({
-        tipo: "erro",
-        texto:
-          e instanceof Error ? e.message : "Não foi possível criar o produto.",
-      });
+      notificar(
+        "erro",
+        e instanceof Error ? e.message : "Não foi possível criar o produto.",
+      );
     } finally {
       setCriando(false);
     }
@@ -263,8 +283,10 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
 
   function iniciarEdicao(item: ProdutoAPI) {
     limparArquivoEditar();
+    const categoriaAtual = categoriaBancoParaId(item.categoria);
     setEditandoId(item.id);
     setEditNome(item.nome);
+    setEditCategoria(categoriaAtual ?? categorias[0].id);
     setEditPreco(String(item.preco));
     setEditEstoque(String(item.estoque));
     setEditDescricao(item.descricao || "");
@@ -281,19 +303,15 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     const estoqueNumero = Number(editEstoque);
 
     if (!Number.isFinite(precoNumero) || precoNumero <= 0) {
-      setMensagem({
-        tipo: "erro",
-        texto: "Informe um preço válido maior que zero.",
-      });
+      notificar("erro", "Informe um preço válido maior que zero.");
       return;
     }
 
     if (!Number.isInteger(estoqueNumero) || estoqueNumero < 0) {
-      setMensagem({
-        tipo: "erro",
-        texto:
-          "Informe um estoque válido (número inteiro igual ou maior que 0).",
-      });
+      notificar(
+        "erro",
+        "Informe um estoque válido (número inteiro igual ou maior que 0).",
+      );
       return;
     }
 
@@ -301,8 +319,10 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     setMensagem(null);
 
     try {
-      await atualizarProdutoAPI(id, {
+      const categoriaBanco = categoriaIdParaBanco(editCategoria);
+      const atualizado = await atualizarProdutoAPI(id, {
         nome: editNome.trim(),
+        categoria: categoriaBanco,
         preco: precoNumero,
         estoque: estoqueNumero,
         descricao: editDescricao.trim() || null,
@@ -314,18 +334,21 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
       limparArquivoEditar();
       setEditandoId(null);
       await carregarLista();
-      setMensagem({
-        tipo: "sucesso",
-        texto: `Produto #${id} atualizado com sucesso!`,
-      });
+
+      const rotuloSalvo = obterRotuloCategoria(
+        atualizado.categoria ?? categoriaBanco,
+      );
+      notificar(
+        "sucesso",
+        `Produto #${id} atualizado com sucesso! Categoria atual: ${rotuloSalvo}.`,
+      );
     } catch (e) {
-      setMensagem({
-        tipo: "erro",
-        texto:
-          e instanceof Error
-            ? e.message
-            : "Não foi possível atualizar o produto.",
-      });
+      notificar(
+        "erro",
+        e instanceof Error
+          ? e.message
+          : "Não foi possível atualizar o produto.",
+      );
     } finally {
       setSalvandoEdicao(false);
     }
@@ -338,18 +361,12 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
       await excluirProdutoAPI(id);
       setConfirmandoExclusaoId(null);
       await carregarLista();
-      setMensagem({
-        tipo: "sucesso",
-        texto: `Produto #${id} inativado/removido com sucesso.`,
-      });
+      notificar("sucesso", `Produto #${id} inativado/removido com sucesso.`);
     } catch (e) {
-      setMensagem({
-        tipo: "erro",
-        texto:
-          e instanceof Error
-            ? e.message
-            : "Não foi possível excluir o produto.",
-      });
+      notificar(
+        "erro",
+        e instanceof Error ? e.message : "Não foi possível excluir o produto.",
+      );
     } finally {
       setProcessandoId(null);
     }
@@ -361,18 +378,12 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
     try {
       await atualizarProdutoAPI(id, { ativo: true });
       await carregarLista();
-      setMensagem({
-        tipo: "sucesso",
-        texto: `Produto #${id} reativado com sucesso!`,
-      });
+      notificar("sucesso", `Produto #${id} reativado com sucesso!`);
     } catch (e) {
-      setMensagem({
-        tipo: "erro",
-        texto:
-          e instanceof Error
-            ? e.message
-            : "Não foi possível reativar o produto.",
-      });
+      notificar(
+        "erro",
+        e instanceof Error ? e.message : "Não foi possível reativar o produto.",
+      );
     } finally {
       setProcessandoId(null);
     }
@@ -389,10 +400,15 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
         (filtroStatus === "ATIVOS" && item.ativo) ||
         (filtroStatus === "INATIVOS" && !item.ativo);
 
+      const rotuloCategoria = obterRotuloCategoria(
+        item.categoria,
+      ).toLowerCase();
       const bateBusca =
         !termo ||
         String(item.id).includes(termo) ||
         item.nome.toLowerCase().includes(termo) ||
+        rotuloCategoria.includes(termo) ||
+        (item.categoria || "").toLowerCase().includes(termo) ||
         (item.descricao || "").toLowerCase().includes(termo);
 
       return bateStatus && bateBusca;
@@ -441,7 +457,7 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
         </div>
 
         <form onSubmit={handleCriar} className="space-y-4 p-4 sm:p-5">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 Nome do produto *
@@ -454,6 +470,23 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
                 placeholder="Ex: Creatina Monohidratada 300g"
                 className={inputClasse}
               />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-gray-600">
+                Categoria *
+              </label>
+              <select
+                value={categoria}
+                onChange={(e) => setCategoria(e.target.value as CategoriaId)}
+                className={inputClasse}
+              >
+                {categorias.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.rotulo}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -613,7 +646,7 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
               type="text"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por ID, nome ou descrição..."
+              placeholder="Buscar por ID, nome, categoria ou descrição..."
               aria-label="Buscar produtos"
               className={`${inputClasse} sm:max-w-80`}
             />
@@ -631,6 +664,7 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
                 const estaEditando = editandoId === item.id;
                 const confirmandoExclusao = confirmandoExclusaoId === item.id;
                 const srcItem = resolverUrlImagemProduto(item.urlImagem);
+                const rotuloCat = obterRotuloCategoria(item.categoria);
 
                 return (
                   <article key={item.id} className="py-4 first:pt-0 last:pb-0">
@@ -654,8 +688,8 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
                           <p className="text-sm font-semibold text-dark">
                             #{item.id} • {item.nome}{" "}
                             <span className="font-normal text-gray-500">
-                              — {formatarMoeda(Number(item.preco))} • Estoque:{" "}
-                              {item.estoque}
+                              — {formatarMoeda(Number(item.preco))} •{" "}
+                              {rotuloCat} • Estoque: {item.estoque}
                             </span>
                           </p>
                         </div>
@@ -672,7 +706,7 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
 
                     {estaEditando ? (
                       <div className="mt-4 space-y-3 border border-gray-200 bg-gray-50 p-4">
-                        <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <div>
                             <label className="mb-1 block text-xs font-semibold text-gray-600">
                               Nome
@@ -683,6 +717,25 @@ export default function AdminProdutos({ onTotalChange }: AdminProdutosProps) {
                               onChange={(e) => setEditNome(e.target.value)}
                               className={inputClasse}
                             />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-gray-600">
+                              Categoria
+                            </label>
+                            <select
+                              value={editCategoria}
+                              onChange={(e) =>
+                                setEditCategoria(e.target.value as CategoriaId)
+                              }
+                              className={inputClasse}
+                            >
+                              {categorias.map((cat) => (
+                                <option key={cat.id} value={cat.id}>
+                                  {cat.rotulo}
+                                </option>
+                              ))}
+                            </select>
                           </div>
 
                           <div>

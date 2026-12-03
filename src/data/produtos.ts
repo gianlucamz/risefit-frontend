@@ -10,6 +10,13 @@ export type CategoriaId =
   | "calcados"
   | "bolsas";
 
+export type CategoriaBanco =
+  | "ROUPAS"
+  | "SUPLEMENTOS"
+  | "ACESSORIOS"
+  | "CALCADOS"
+  | "BOLSAS_E_MOCHILAS";
+
 export type Produto = {
   id: number;
   nome: string;
@@ -21,13 +28,48 @@ export type Produto = {
   detalhe?: string;
 };
 
-export const categorias: { id: CategoriaId; rotulo: string }[] = [
-  { id: "roupas", rotulo: "Roupas" },
-  { id: "suplementos", rotulo: "Suplementos" },
-  { id: "acessorios", rotulo: "Acessórios" },
-  { id: "calcados", rotulo: "Calçados" },
-  { id: "bolsas", rotulo: "Bolsas e mochilas" },
-];
+export const categorias: {
+  id: CategoriaId;
+  rotulo: string;
+  valorBanco: CategoriaBanco;
+}[] = [
+    { id: "roupas", rotulo: "Roupas", valorBanco: "ROUPAS" },
+    { id: "suplementos", rotulo: "Suplementos", valorBanco: "SUPLEMENTOS" },
+    { id: "acessorios", rotulo: "Acessórios", valorBanco: "ACESSORIOS" },
+    { id: "calcados", rotulo: "Calçados", valorBanco: "CALCADOS" },
+    {
+      id: "bolsas",
+      rotulo: "Bolsas e mochilas",
+      valorBanco: "BOLSAS_E_MOCHILAS",
+    },
+  ];
+
+const BANCO_PARA_CATEGORIA: Record<string, CategoriaId> = {
+  ROUPAS: "roupas",
+  SUPLEMENTOS: "suplementos",
+  ACESSORIOS: "acessorios",
+  CALCADOS: "calcados",
+  BOLSAS_E_MOCHILAS: "bolsas",
+  roupas: "roupas",
+  suplementos: "suplementos",
+  acessorios: "acessorios",
+  calcados: "calcados",
+  bolsas: "bolsas",
+};
+
+export function categoriaIdParaBanco(id: CategoriaId): CategoriaBanco {
+  return (
+    categorias.find((c) => c.id === id)?.valorBanco ?? "ACESSORIOS"
+  );
+}
+
+export function categoriaBancoParaId(
+  valor?: string | null,
+): CategoriaId | null {
+  if (!valor) return null;
+  const chave = valor.trim();
+  return BANCO_PARA_CATEGORIA[chave] ?? BANCO_PARA_CATEGORIA[chave.toUpperCase()] ?? null;
+}
 
 export const produtos: Produto[] = [
   {
@@ -141,6 +183,7 @@ function inferirCategoriaProduto(
 export function mapearProdutoAPI(item: ProdutoAPI): Produto {
   const precoNumero = Number(item.preco);
   const imagemResolvida = resolverUrlImagem(item.urlImagem);
+  const categoriaDaAPI = categoriaBancoParaId(item.categoria);
 
   return {
     id: item.id,
@@ -148,7 +191,8 @@ export function mapearProdutoAPI(item: ProdutoAPI): Produto {
     descricao: item.descricao ?? null,
     preco: Number.isFinite(precoNumero) ? precoNumero : 0,
     estoque: typeof item.estoque === "number" ? item.estoque : 0,
-    categoria: inferirCategoriaProduto(item.nome, item.descricao),
+    categoria:
+      categoriaDaAPI ?? inferirCategoriaProduto(item.nome, item.descricao),
     imagem: imagemResolvida,
     detalhe:
       typeof item.estoque === "number"

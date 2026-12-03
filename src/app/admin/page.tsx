@@ -226,8 +226,18 @@ export default function AdminSolicitacoesPage() {
     }
   }
 
-  if (!montado) return null;
-
+  if (!montado) {
+    return (
+      <main className="min-h-screen bg-white px-4 py-10 sm:px-6 lg:py-12">
+        <div className="mx-auto w-full max-w-7xl">
+          <div className="h-8 w-64 animate-pulse bg-gray-100" />
+          <p className="mt-4 text-sm text-gray-500">
+            Carregando painel administrativo...
+          </p>
+        </div>
+      </main>
+    );
+  }
   if (!ehAdmin) {
     return (
       <main className="min-h-screen bg-white px-4 py-10 sm:px-6">

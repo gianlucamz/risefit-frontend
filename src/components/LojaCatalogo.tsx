@@ -138,7 +138,7 @@ export default function LojaCatalogo() {
   }
 
   return (
-    <div className="lg:grid lg:grid-cols-[310px_1fr] xl:grid-cols-[360px_1fr]">
+    <div className="lg:grid lg:grid-cols-[240px_1fr]">
       <LojaSidebar categoriaAtiva={categoriaSelecionada} />
 
       <div className="min-w-0 px-6 py-10 lg:px-12 lg:py-14">
