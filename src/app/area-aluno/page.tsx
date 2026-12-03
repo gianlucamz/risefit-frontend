@@ -4,6 +4,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  EVENTO_PESO_ATUALIZADO,
+  formatarPesoKgs,
+  obterPesoUsuario,
+} from "@/app/area-aluno/historico/page";
+import {
   montarChaveTreinoConcluido,
   obterChaveSemanaDomingo,
   obterRegistrosSemana,
@@ -21,6 +26,25 @@ import {
 } from "@/services/api";
 
 const subscribeVazio = () => () => {};
+
+function subscribePesoStorage(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  window.addEventListener(EVENTO_PESO_ATUALIZADO, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+
+  return () => {
+    window.removeEventListener(EVENTO_PESO_ATUALIZADO, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function obterSnapshotPesoStorage(
+  usuarioId: string | number | undefined,
+): string {
+  const peso = obterPesoUsuario(usuarioId);
+  return peso !== null ? String(peso) : "";
+}
 
 function gerarLetraDia(dia: number): string {
   if (!Number.isInteger(dia) || dia < 1) return "A";
@@ -183,6 +207,18 @@ export default function AreaDoAlunoPage() {
   const usuarioId = montado
     ? (usuarioSessao?.id ?? sessaoStorageId)
     : undefined;
+
+  const snapshotPesoStorage = useSyncExternalStore(
+    subscribePesoStorage,
+    () => obterSnapshotPesoStorage(usuarioId),
+    () => "",
+  );
+
+  const pesoSalvo =
+    montado && usuarioId !== undefined && snapshotPesoStorage !== ""
+      ? Number(snapshotPesoStorage)
+      : null;
+  const pesoExibido = montado ? formatarPesoKgs(pesoSalvo) : "Não informado";
 
   useEffect(() => {
     if (!montado) return;
@@ -478,7 +514,7 @@ export default function AreaDoAlunoPage() {
             <ResumoItem
               icone={<ScaleIcon />}
               rotulo="Peso atual"
-              valor={resumoSemana.peso}
+              valor={pesoExibido}
             />
           </ul>
 
