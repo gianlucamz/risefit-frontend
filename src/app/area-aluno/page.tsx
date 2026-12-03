@@ -5,19 +5,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   EVENTO_PESO_ATUALIZADO,
+  EVENTO_PROGRESSO_ATUALIZADO,
   formatarPesoKgs,
   obterPesoUsuario,
+  salvarPesoUsuario,
 } from "@/app/area-aluno/historico/page";
 import {
   montarChaveTreinoConcluido,
   obterChaveSemanaDomingo,
   obterRegistrosSemana,
+  sincronizarRegistrosBackendNoCache,
 } from "@/app/area-aluno/treinos/dia/[dia]/page";
 import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
 import { formatarDuracao, formatarMoeda, resumoSemana } from "@/data/aluno";
 import { salvarSessao, useUsuarioLogado } from "@/lib/sessao";
 import {
   obterPlanosTreinoAPI,
+  obterProgressoAlunoAPI,
   obterUsuarioAPI,
   type DivisaoPlanoTreinoAPI,
   type PlanoTreinoAPI,
@@ -35,6 +39,18 @@ function subscribePesoStorage(onStoreChange: () => void): () => void {
 
   return () => {
     window.removeEventListener(EVENTO_PESO_ATUALIZADO, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function subscribeProgressoStorage(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  window.addEventListener(EVENTO_PROGRESSO_ATUALIZADO, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+
+  return () => {
+    window.removeEventListener(EVENTO_PROGRESSO_ATUALIZADO, onStoreChange);
     window.removeEventListener("storage", onStoreChange);
   };
 }
@@ -214,6 +230,12 @@ export default function AreaDoAlunoPage() {
     () => "",
   );
 
+  useSyncExternalStore(
+    subscribeProgressoStorage,
+    () => "",
+    () => "",
+  );
+
   const pesoSalvo =
     montado && usuarioId !== undefined && snapshotPesoStorage !== ""
       ? Number(snapshotPesoStorage)
@@ -238,14 +260,24 @@ export default function AreaDoAlunoPage() {
       setErroTreinos(null);
 
       try {
-        const [dados, planos] = await Promise.all([
+        const [dados, planos, progresso] = await Promise.all([
           obterUsuarioAPI(usuarioId!),
           obterPlanosTreinoAPI(Number(usuarioId)).catch(() => []),
+          obterProgressoAlunoAPI(usuarioId!).catch(() => null),
         ]);
         if (!ativo) return;
 
         setUsuario(dados);
         setPlanosTreino(Array.isArray(planos) ? planos : []);
+
+        if (progresso) {
+          sincronizarRegistrosBackendNoCache(
+            usuarioId!,
+            progresso.registros ?? [],
+          );
+          salvarPesoUsuario(usuarioId!, progresso.pesoKg);
+          window.dispatchEvent(new Event(EVENTO_PROGRESSO_ATUALIZADO));
+        }
 
         const persistir = Boolean(localStorage.getItem("usuario"));
         const rawAtual =
@@ -352,7 +384,9 @@ export default function AreaDoAlunoPage() {
     montado && usuarioId !== undefined
       ? obterRegistrosSemana(usuarioId, dataReferencia)
       : [];
-  const conclusoesRegistradas = registrosSemana.length;
+  const conclusoesRegistradas = registrosSemana.filter(
+    (item) => item.tipo !== "cardio",
+  ).length;
   const treinosConcluidosExibidos = Math.min(conclusoesRegistradas, metaSemana);
 
   const totalSegundosSemana = registrosSemana.reduce(
@@ -429,6 +463,9 @@ export default function AreaDoAlunoPage() {
                             divisao.dia,
                           ),
                         ),
+                      ) ||
+                      registrosSemana.some(
+                        (r) => r.tipo !== "cardio" && r.dia === divisao.dia,
                       )
                     : false;
 

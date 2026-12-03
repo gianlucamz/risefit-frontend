@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation";
 import {
   obterChaveSemanaDomingo,
   obterRegistrosSemana,
+  sincronizarRegistrosBackendNoCache,
   type RegistroConclusaoSemana,
 } from "@/app/area-aluno/treinos/dia/[dia]/page";
 import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
 import { formatarDuracao, resumoSemana } from "@/data/aluno";
 import { useUsuarioLogado } from "@/lib/sessao";
-import { obterUsuarioAPI, type UsuarioDetalhes } from "@/services/api";
+import {
+  atualizarPesoProgressoAPI,
+  obterProgressoAlunoAPI,
+  obterUsuarioAPI,
+  type UsuarioDetalhes,
+} from "@/services/api";
 
 const subscribeVazio = () => () => {};
 const MAX_SEMANAS_GRAFICO = 5;
@@ -19,6 +25,7 @@ const ALTURA_MAXIMA_BARRA_PX = 110;
 const PREFIXO_CHAVE_SEMANA = "risefit_conclusoes_semana_";
 const PREFIXO_CHAVE_PESO = "risefit_peso_atual_";
 export const EVENTO_PESO_ATUALIZADO = "risefit-peso-atualizado";
+export const EVENTO_PROGRESSO_ATUALIZADO = "risefit-progresso-atualizado";
 
 interface PontoEvolucaoSemanal {
   chaveDomingo: string;
@@ -68,9 +75,20 @@ export function obterPesoUsuario(
 
 export function salvarPesoUsuario(
   usuarioId: string | number,
-  pesoKg: number,
+  pesoKg: number | null,
 ): number | null {
   if (typeof window === "undefined") return null;
+
+  if (pesoKg === null) {
+    localStorage.removeItem(montarChavePesoUsuario(usuarioId));
+    window.dispatchEvent(
+      new CustomEvent(EVENTO_PESO_ATUALIZADO, {
+        detail: { usuarioId: String(usuarioId), pesoKg: null },
+      }),
+    );
+    return null;
+  }
+
   if (!Number.isFinite(pesoKg) || pesoKg <= 0 || pesoKg > 500) return null;
 
   const pesoFormatado = Number(pesoKg.toFixed(1));
@@ -261,7 +279,7 @@ function obterUltimosTreinosConcluidos(
   dataReferencia: Date,
   limite: number = MAX_SESSOES_RECENTES,
 ): SessaoRegistradaItem[] {
-  if (usuarioId === undefined) return [];
+  if (usuarioId === undefined || typeof window === "undefined") return [];
 
   const prefixoUsuario = `${PREFIXO_CHAVE_SEMANA}${usuarioId}_`;
   const datasSemanas = new Map<string, Date>();
@@ -326,6 +344,18 @@ function subscribePesoStorage(onStoreChange: () => void): () => void {
 
   return () => {
     window.removeEventListener(EVENTO_PESO_ATUALIZADO, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function subscribeProgressoStorage(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  window.addEventListener(EVENTO_PROGRESSO_ATUALIZADO, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+
+  return () => {
+    window.removeEventListener(EVENTO_PROGRESSO_ATUALIZADO, onStoreChange);
     window.removeEventListener("storage", onStoreChange);
   };
 }
@@ -402,6 +432,12 @@ export default function HistoricoPage() {
     () => "",
   );
 
+  useSyncExternalStore(
+    subscribeProgressoStorage,
+    () => "",
+    () => "",
+  );
+
   const pesoSalvo =
     montado && usuarioId !== undefined && snapshotPesoStorage !== ""
       ? Number(snapshotPesoStorage)
@@ -412,6 +448,7 @@ export default function HistoricoPage() {
     valor: string;
   } | null>(null);
   const [feedbackPeso, setFeedbackPeso] = useState<string | null>(null);
+  const [salvandoPeso, setSalvandoPeso] = useState(false);
 
   const inputPeso =
     rascunhoPeso && rascunhoPeso.snapshotBase === snapshotPesoStorage
@@ -433,27 +470,39 @@ export default function HistoricoPage() {
 
     let ativo = true;
 
-    async function carregarUsuario() {
+    async function carregarDados() {
       try {
-        const dados = await obterUsuarioAPI(usuarioId!);
-        if (ativo) {
-          setUsuario(dados);
+        const [dados, progresso] = await Promise.all([
+          obterUsuarioAPI(usuarioId!),
+          obterProgressoAlunoAPI(usuarioId!).catch(() => null),
+        ]);
+        if (!ativo) return;
+
+        setUsuario(dados);
+
+        if (progresso) {
+          sincronizarRegistrosBackendNoCache(
+            usuarioId!,
+            progresso.registros ?? [],
+          );
+          salvarPesoUsuario(usuarioId!, progresso.pesoKg);
+          window.dispatchEvent(new Event(EVENTO_PROGRESSO_ATUALIZADO));
         }
       } catch {
         // Mantém fallback da sessão local se a consulta falhar
       }
     }
 
-    carregarUsuario();
+    carregarDados();
 
     return () => {
       ativo = false;
     };
   }, [montado, usuarioId, temSessaoStorage, router]);
 
-  function handleSalvarPeso(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSalvarPeso(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (usuarioId === undefined) return;
+    if (usuarioId === undefined || salvandoPeso) return;
 
     const valorNumerico = Number(inputPeso.replace(",", ".").trim());
     if (
@@ -465,16 +514,31 @@ export default function HistoricoPage() {
       return;
     }
 
-    const salvo = salvarPesoUsuario(usuarioId, valorNumerico);
-    if (salvo === null) {
-      setFeedbackPeso("Não foi possível salvar o peso informado.");
-      return;
-    }
+    setSalvandoPeso(true);
+    try {
+      const resposta = await atualizarPesoProgressoAPI(
+        usuarioId,
+        valorNumerico,
+      );
+      const pesoConfirmado =
+        resposta.pesoKg !== null && Number.isFinite(resposta.pesoKg)
+          ? resposta.pesoKg
+          : valorNumerico;
 
-    setRascunhoPeso(null);
-    setFeedbackPeso(
-      `Peso atualizado para ${formatarPesoKgs(salvo)} e exibido na Área do Aluno.`,
-    );
+      const salvo = salvarPesoUsuario(usuarioId, pesoConfirmado);
+      setRascunhoPeso(null);
+      setFeedbackPeso(
+        `Peso atualizado para ${formatarPesoKgs(salvo ?? pesoConfirmado)} e exibido na Área do Aluno.`,
+      );
+    } catch (err) {
+      setFeedbackPeso(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível salvar o peso no servidor.",
+      );
+    } finally {
+      setSalvandoPeso(false);
+    }
   }
 
   const periodoSemana = obterPeriodoSemana(dataReferencia);
@@ -628,9 +692,14 @@ export default function HistoricoPage() {
               />
               <button
                 type="submit"
-                className="shrink-0 cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+                disabled={salvandoPeso}
+                className="shrink-0 cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9] disabled:opacity-60"
               >
-                {pesoSalvo !== null ? "Salvar novo peso" : "Registrar peso"}
+                {salvandoPeso
+                  ? "Salvando..."
+                  : pesoSalvo !== null
+                    ? "Salvar novo peso"
+                    : "Registrar peso"}
               </button>
             </form>
           </div>

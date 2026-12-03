@@ -1011,3 +1011,63 @@ export async function excluirPlanoTreinoAPI(id: number): Promise<unknown> {
         method: 'DELETE',
     });
 }
+
+export interface RegistroProgressoAPI {
+    id: string;
+    concluidoEm: string;
+    duracaoSeg: number;
+    caloriasKcal: number;
+    tipo: 'treino' | 'cardio';
+    dia?: number;
+    codigoTreino?: string;
+    planoId?: number;
+    chaveSemana: string;
+}
+
+export interface ProgressoAlunoAPI {
+    pesoKg: number | null;
+    pesoAtualizadoEm: string | null;
+    registros: RegistroProgressoAPI[];
+}
+
+export async function obterProgressoAlunoAPI(
+    usuarioId: number | string,
+): Promise<ProgressoAlunoAPI> {
+    return solicitarAPI<ProgressoAlunoAPI>(`/users/${usuarioId}/progress`, {
+        method: 'GET',
+        cache: 'no-store',
+    });
+}
+
+export async function registrarConclusaoProgressoAPI(
+    usuarioId: number | string,
+    payload: {
+        planoId?: number;
+        dia?: number;
+        codigoTreino?: string;
+        tipo?: 'treino' | 'cardio';
+        duracaoSeg?: number;
+        caloriasKcal?: number;
+    },
+): Promise<RegistroProgressoAPI> {
+    return solicitarAPI<RegistroProgressoAPI>(
+        `/users/${usuarioId}/progress/completions`,
+        {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        },
+    );
+}
+
+export async function atualizarPesoProgressoAPI(
+    usuarioId: number | string,
+    pesoKg: number,
+): Promise<{ pesoKg: number | null; pesoAtualizadoEm: string | null }> {
+    return solicitarAPI<{ pesoKg: number | null; pesoAtualizadoEm: string | null }>(
+        `/users/${usuarioId}/progress/weight`,
+        {
+            method: 'PUT',
+            body: JSON.stringify({ pesoKg }),
+        },
+    );
+}
