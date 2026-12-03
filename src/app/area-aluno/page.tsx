@@ -328,8 +328,11 @@ export default function AreaDoAlunoPage() {
       ? Math.max(1, Math.round(totalSegundosSemana / 60))
       : 0;
 
-  const caloriasSemanaExibidas =
-    conclusoesRegistradas === 0 ? "0 kcal" : resumoSemana.calorias;
+  const totalKcalSemana = registrosSemana.reduce(
+    (acc, item) => acc + (item.caloriasKcal || 0),
+    0,
+  );
+  const caloriasSemanaExibidas = `${totalKcalSemana} kcal`;
 
   return (
     <PaginaInterna
@@ -437,7 +440,7 @@ export default function AreaDoAlunoPage() {
                             ? "exercício"
                             : "exercícios"}
                         </span>
-                        <span aria-hidden="true">→</span>
+                        <ChevronRightIcon />
                       </div>
                     </Link>
                   </div>
@@ -564,6 +567,23 @@ function ResumoItem({
       </div>
       <p className="mt-1 pl-6 text-lg font-bold text-dark">{valor}</p>
     </li>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 text-gray-700"
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
   );
 }
 
