@@ -407,14 +407,6 @@ export default function TreinoDoDiaPage() {
   const totalItensConcluidos =
     totalExerciciosConcluidos + (cardioConcluido ? 1 : 0);
 
-  const totalKcalSemanaAtual =
-    montado && usuarioId !== undefined
-      ? obterRegistrosSemana(usuarioId).reduce(
-          (acc, item) => acc + (item.caloriasKcal ?? 0),
-          0,
-        )
-      : 0;
-
   function marcarDiaComoFeito() {
     if (usuarioId === undefined) return;
     const chaveStorage = montarChaveTreinoConcluido(
