@@ -3,7 +3,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { montarChaveTreinoConcluido } from "@/app/area-aluno/treinos/dia/[dia]/page";
+import {
+  montarChaveHistoricoSemana,
+  montarChaveTreinoConcluido,
+} from "@/app/area-aluno/treinos/dia/[dia]/page";
 import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
 import { formatarDuracao, formatarMoeda, resumoSemana } from "@/data/aluno";
 import { salvarSessao, useUsuarioLogado } from "@/lib/sessao";
@@ -87,6 +90,17 @@ function obterDivisoesDoPlano(
       ...grupo,
       exercicios: ordenarExercicios(grupo.exercicios),
     }));
+}
+
+function obterTotalConclusoesSemana(usuarioId: string | number): number {
+  try {
+    const raw = localStorage.getItem(montarChaveHistoricoSemana(usuarioId));
+    if (!raw) return 0;
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export default function AreaDoAlunoPage() {
@@ -259,6 +273,13 @@ export default function AreaDoAlunoPage() {
     planosTreino.find((p) => p.ativo) || planosTreino[0] || null;
   const divisoesTreino = obterDivisoesDoPlano(planoTreinoAtual);
 
+  const metaSemana = resumoSemana.meta > 0 ? resumoSemana.meta : 5;
+  const conclusoesRegistradas =
+    montado && usuarioId !== undefined
+      ? obterTotalConclusoesSemana(usuarioId)
+      : resumoSemana.concluidos;
+  const treinosConcluidosExibidos = Math.min(conclusoesRegistradas, metaSemana);
+
   return (
     <PaginaInterna
       voltar={{ href: "/", rotulo: "Voltar para a página inicial" }}
@@ -378,10 +399,7 @@ export default function AreaDoAlunoPage() {
         {/* Coluna Direita — Resumo da semana */}
         <Cartao titulo="Resumo da semana" classeCabecalho="mb-5">
           <div className="flex items-center gap-5 sm:gap-6">
-            <ProgressRing
-              atual={resumoSemana.concluidos}
-              meta={resumoSemana.meta}
-            />
+            <ProgressRing atual={treinosConcluidosExibidos} meta={metaSemana} />
             <div>
               <p className="text-base font-bold text-dark">
                 Treinos concluídos

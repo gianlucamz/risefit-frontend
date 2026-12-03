@@ -119,6 +119,36 @@ export function montarChaveTreinoConcluido(
   return `risefit_treino_concluido_${usuarioId}_${planoId ?? "padrao"}_dia_${dia}`;
 }
 
+export function montarChaveHistoricoSemana(usuarioId: string | number): string {
+  return `risefit_conclusoes_semana_${usuarioId}`;
+}
+
+export function registrarConclusaoNaSemana(usuarioId: string | number): number {
+  const chave = montarChaveHistoricoSemana(usuarioId);
+  let registros: string[] = [];
+
+  try {
+    const raw = localStorage.getItem(chave);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        registros = parsed.filter(
+          (item): item is string => typeof item === "string",
+        );
+      }
+    }
+  } catch {
+    registros = [];
+  }
+
+  const atualizado = [
+    ...registros,
+    `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  ];
+  localStorage.setItem(chave, JSON.stringify(atualizado));
+  return atualizado.length;
+}
+
 interface ResultadoPlano {
   chaveUsuario: string;
   plano: PlanoTreinoAPI | null;
@@ -318,6 +348,9 @@ export default function TreinoDoDiaPage() {
 
   function handleConcluirTreino() {
     marcarDiaComoFeito();
+    if (usuarioId !== undefined) {
+      registrarConclusaoNaSemana(usuarioId);
+    }
     router.push("/area-aluno");
   }
 
@@ -361,7 +394,7 @@ export default function TreinoDoDiaPage() {
                     ? "Treino pronto para concluir"
                     : treinoIniciado
                       ? "Treino em andamento"
-                      : "Treino ainda não iniciado"}
+                      : "Treino não iniciado"}
                 </p>
                 <p className="mt-0.5 text-sm font-medium text-gray-800">
                   {prontoParaConcluirTreino
@@ -372,7 +405,7 @@ export default function TreinoDoDiaPage() {
                       ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
                           exercicios.length === 1 ? "exercício" : "exercícios"
                         }`
-                      : "Clique em Iniciar treino para liberar a marcação de conclusão de cada exercício."}
+                      : null}
                 </p>
               </div>
 
