@@ -4,9 +4,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  montarChaveHistoricoSemana,
   montarChaveTreinoConcluido,
   obterChaveSemanaDomingo,
+  obterRegistrosSemana,
 } from "@/app/area-aluno/treinos/dia/[dia]/page";
 import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
 import { formatarDuracao, formatarMoeda, resumoSemana } from "@/data/aluno";
@@ -120,22 +120,6 @@ function obterPeriodoSemana(dataBase: Date = new Date()): string {
   sabado.setDate(domingo.getDate() + 6);
 
   return `${formatarDataCurta(domingo)} a ${formatarDataCurta(sabado)}`;
-}
-
-function obterTotalConclusoesSemana(
-  usuarioId: string | number,
-  dataBase: Date = new Date(),
-): number {
-  try {
-    const raw = localStorage.getItem(
-      montarChaveHistoricoSemana(usuarioId, dataBase),
-    );
-    if (!raw) return 0;
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.length : 0;
-  } catch {
-    return 0;
-  }
 }
 
 export default function AreaDoAlunoPage() {
@@ -328,13 +312,22 @@ export default function AreaDoAlunoPage() {
 
   const periodoSemana = obterPeriodoSemana(dataReferencia);
   const metaSemana = resumoSemana.meta > 0 ? resumoSemana.meta : 5;
-  const conclusoesRegistradas =
+  const registrosSemana =
     montado && usuarioId !== undefined
-      ? obterTotalConclusoesSemana(usuarioId, dataReferencia)
-      : 0;
+      ? obterRegistrosSemana(usuarioId, dataReferencia)
+      : [];
+  const conclusoesRegistradas = registrosSemana.length;
   const treinosConcluidosExibidos = Math.min(conclusoesRegistradas, metaSemana);
-  const tempoSemanaExibido =
-    conclusoesRegistradas === 0 ? 0 : resumoSemana.tempoMin;
+
+  const totalSegundosSemana = registrosSemana.reduce(
+    (acc, item) => acc + (item.duracaoSeg || 0),
+    0,
+  );
+  const tempoSemanaMinutos =
+    totalSegundosSemana > 0
+      ? Math.max(1, Math.round(totalSegundosSemana / 60))
+      : 0;
+
   const caloriasSemanaExibidas =
     conclusoesRegistradas === 0 ? "0 kcal" : resumoSemana.calorias;
 
@@ -472,7 +465,7 @@ export default function AreaDoAlunoPage() {
             <ResumoItem
               icone={<ClockIcon />}
               rotulo="Tempo de treino"
-              valor={formatarDuracao(tempoSemanaExibido)}
+              valor={formatarDuracao(tempoSemanaMinutos)}
             />
             <ResumoItem
               icone={<FlameIcon />}

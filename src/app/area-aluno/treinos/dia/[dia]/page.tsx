@@ -13,6 +13,22 @@ import {
 
 const subscribeVazio = () => () => {};
 
+/* ---------- Interfaces e Helpers de Formatação ---------- */
+
+export interface RegistroConclusaoSemana {
+  id: string;
+  concluidoEm: string;
+  duracaoSeg: number;
+  dia?: number;
+  codigoTreino?: string;
+}
+
+interface ResultadoPlano {
+  chaveUsuario: string;
+  plano: PlanoTreinoAPI | null;
+  erro: string | null;
+}
+
 function gerarLetraDia(dia: number): string {
   if (!Number.isInteger(dia) || dia < 1) return "A";
   if (dia <= 26) return String.fromCharCode(64 + dia);
@@ -111,6 +127,17 @@ function chaveChaveExercicio(
   );
 }
 
+function calcularTempoDecorridoSeg(inicioMs: number | null): number {
+  if (inicioMs === null) return 0;
+  return Math.max(1, Math.round((Date.now() - inicioMs) / 1000));
+}
+
+function gerarIdRegistro(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/* ---------- Storage e Histórico Semanal ---------- */
+
 export function montarChaveTreinoConcluido(
   usuarioId: string | number,
   planoId: number | string | undefined,
@@ -140,40 +167,78 @@ export function montarChaveHistoricoSemana(
   return `risefit_conclusoes_semana_${usuarioId}_${obterChaveSemanaDomingo(dataBase)}`;
 }
 
-export function registrarConclusaoNaSemana(
+export function obterRegistrosSemana(
   usuarioId: string | number,
   dataBase: Date = new Date(),
-): number {
+): RegistroConclusaoSemana[] {
   const chave = montarChaveHistoricoSemana(usuarioId, dataBase);
-  let registros: string[] = [];
+  const agoraIso = new Date().toISOString();
 
   try {
     const raw = localStorage.getItem(chave);
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        registros = parsed.filter(
-          (item): item is string => typeof item === "string",
-        );
-      }
-    }
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed
+      .map((item): RegistroConclusaoSemana | null => {
+        if (typeof item === "string") {
+          return {
+            id: item,
+            concluidoEm: agoraIso,
+            duracaoSeg: 0,
+          };
+        }
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const obj = item as Record<string, unknown>;
+          return {
+            id: typeof obj.id === "string" ? obj.id : gerarIdRegistro(),
+            concluidoEm:
+              typeof obj.concluidoEm === "string" ? obj.concluidoEm : agoraIso,
+            duracaoSeg:
+              typeof obj.duracaoSeg === "number" &&
+              Number.isFinite(obj.duracaoSeg) &&
+              obj.duracaoSeg >= 0
+                ? Math.round(obj.duracaoSeg)
+                : 0,
+            dia: typeof obj.dia === "number" ? obj.dia : undefined,
+            codigoTreino:
+              typeof obj.codigoTreino === "string"
+                ? obj.codigoTreino
+                : undefined,
+          };
+        }
+        return null;
+      })
+      .filter((item): item is RegistroConclusaoSemana => item !== null);
   } catch {
-    registros = [];
+    return [];
   }
+}
 
-  const atualizado = [
-    ...registros,
-    `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  ];
+export function registrarConclusaoNaSemana(
+  usuarioId: string | number,
+  duracaoSeg: number,
+  metaTreino?: { dia?: number; codigoTreino?: string },
+  dataBase: Date = new Date(),
+): RegistroConclusaoSemana[] {
+  const chave = montarChaveHistoricoSemana(usuarioId, dataBase);
+  const atuais = obterRegistrosSemana(usuarioId, dataBase);
+
+  const novoRegistro: RegistroConclusaoSemana = {
+    id: gerarIdRegistro(),
+    concluidoEm: new Date().toISOString(),
+    duracaoSeg: Math.max(0, Math.round(duracaoSeg)),
+    dia: metaTreino?.dia,
+    codigoTreino: metaTreino?.codigoTreino,
+  };
+
+  const atualizado = [...atuais, novoRegistro];
   localStorage.setItem(chave, JSON.stringify(atualizado));
-  return atualizado.length;
+  return atualizado;
 }
 
-interface ResultadoPlano {
-  chaveUsuario: string;
-  plano: PlanoTreinoAPI | null;
-  erro: string | null;
-}
+/* ---------- Página ---------- */
 
 export default function TreinoDoDiaPage() {
   const router = useRouter();
@@ -191,6 +256,7 @@ export default function TreinoDoDiaPage() {
   const [concluidos, setConcluidos] = useState<Record<string, boolean>>({});
   const [prontoParaConcluirTreino, setProntoParaConcluirTreino] =
     useState(false);
+  const [inicioTreinoMs, setInicioTreinoMs] = useState<number | null>(null);
 
   const montado = useSyncExternalStore(
     subscribeVazio,
@@ -323,6 +389,7 @@ export default function TreinoDoDiaPage() {
   }
 
   function handleIniciarTreino() {
+    setInicioTreinoMs(Date.now());
     setTreinoIniciado(true);
     setProntoParaConcluirTreino(false);
   }
@@ -330,6 +397,7 @@ export default function TreinoDoDiaPage() {
   function handleReiniciarTreino() {
     setConcluidos({});
     setTreinoIniciado(false);
+    setInicioTreinoMs(null);
     setProntoParaConcluirTreino(false);
   }
 
@@ -369,7 +437,12 @@ export default function TreinoDoDiaPage() {
   function handleConcluirTreino() {
     marcarDiaComoFeito();
     if (usuarioId !== undefined) {
-      registrarConclusaoNaSemana(usuarioId);
+      const tempoFinalSeg = calcularTempoDecorridoSeg(inicioTreinoMs);
+
+      registrarConclusaoNaSemana(usuarioId, tempoFinalSeg, {
+        dia: diaEfetivo,
+        codigoTreino,
+      });
     }
     router.push("/area-aluno");
   }
@@ -406,6 +479,7 @@ export default function TreinoDoDiaPage() {
           </div>
         ) : (
           <div className="space-y-5">
+            {/* Barra de controle */}
             <div className="flex flex-col justify-between gap-3 border border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center">
               <div>
                 <p className="text-base font-bold text-dark">
@@ -415,6 +489,7 @@ export default function TreinoDoDiaPage() {
                       ? "Treino em andamento"
                       : "Treino não iniciado"}
                 </p>
+
                 <p className="mt-0.5 text-sm font-medium text-gray-800">
                   {prontoParaConcluirTreino
                     ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
@@ -458,6 +533,7 @@ export default function TreinoDoDiaPage() {
               </div>
             </div>
 
+            {/* Lista de exercícios */}
             <ol className="space-y-3.5">
               {exercicios.map((item, indice) => {
                 const chave = chaveChaveExercicio(item, indice);
