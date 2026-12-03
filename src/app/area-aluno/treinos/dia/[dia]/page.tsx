@@ -6,6 +6,7 @@ import { Cartao, PaginaInterna } from "@/components/PainelUI";
 import { useUsuarioLogado } from "@/lib/sessao";
 import {
   obterPlanosTreinoAPI,
+  registrarConclusaoProgressoAPI,
   type DivisaoPlanoTreinoAPI,
   type PlanoTreinoAPI,
   type PlanoTreinoExercicioAPI,
@@ -23,6 +24,8 @@ export interface RegistroConclusaoSemana {
   tipo?: "treino" | "cardio";
   dia?: number;
   codigoTreino?: string;
+  planoId?: number;
+  chaveSemana?: string;
 }
 
 interface ResultadoPlano {
@@ -173,6 +176,7 @@ export function obterRegistrosSemana(
   usuarioId: string | number,
   dataBase: Date = new Date(),
 ): RegistroConclusaoSemana[] {
+  if (typeof window === "undefined") return [];
   const chave = montarChaveHistoricoSemana(usuarioId, dataBase);
   const agoraIso = new Date().toISOString();
 
@@ -218,6 +222,9 @@ export function obterRegistrosSemana(
               typeof obj.codigoTreino === "string"
                 ? obj.codigoTreino
                 : undefined,
+            planoId: typeof obj.planoId === "number" ? obj.planoId : undefined,
+            chaveSemana:
+              typeof obj.chaveSemana === "string" ? obj.chaveSemana : undefined,
           };
         }
         return null;
@@ -236,15 +243,20 @@ export function registrarConclusaoNaSemana(
     codigoTreino?: string;
     caloriasKcal?: number;
     tipo?: "treino" | "cardio";
+    planoId?: number;
+    id?: string;
+    concluidoEm?: string;
+    chaveSemana?: string;
   },
   dataBase: Date = new Date(),
 ): RegistroConclusaoSemana[] {
+  if (typeof window === "undefined") return [];
   const chave = montarChaveHistoricoSemana(usuarioId, dataBase);
   const atuais = obterRegistrosSemana(usuarioId, dataBase);
 
   const novoRegistro: RegistroConclusaoSemana = {
-    id: gerarIdRegistro(),
-    concluidoEm: new Date().toISOString(),
+    id: metaTreino?.id || gerarIdRegistro(),
+    concluidoEm: metaTreino?.concluidoEm || new Date().toISOString(),
     duracaoSeg: Math.max(0, Math.round(duracaoSeg)),
     caloriasKcal:
       metaTreino?.caloriasKcal !== undefined &&
@@ -255,11 +267,55 @@ export function registrarConclusaoNaSemana(
     tipo: metaTreino?.tipo ?? "treino",
     dia: metaTreino?.dia,
     codigoTreino: metaTreino?.codigoTreino,
+    planoId: metaTreino?.planoId,
+    chaveSemana: metaTreino?.chaveSemana,
   };
+
+  if (atuais.some((r) => r.id === novoRegistro.id)) {
+    return atuais;
+  }
 
   const atualizado = [...atuais, novoRegistro];
   localStorage.setItem(chave, JSON.stringify(atualizado));
   return atualizado;
+}
+
+export function sincronizarRegistrosBackendNoCache(
+  usuarioId: string | number,
+  registros: RegistroConclusaoSemana[],
+): void {
+  if (typeof window === "undefined") return;
+
+  const prefixoUsuario = `risefit_conclusoes_semana_${usuarioId}_`;
+  const chavesAntigas: string[] = [];
+
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const chave = localStorage.key(i);
+    if (chave && chave.startsWith(prefixoUsuario)) {
+      chavesAntigas.push(chave);
+    }
+  }
+  for (const chave of chavesAntigas) {
+    localStorage.removeItem(chave);
+  }
+
+  const agrupados = new Map<string, RegistroConclusaoSemana[]>();
+  for (const reg of registros) {
+    const dataRef = new Date(reg.concluidoEm);
+    const chaveSemana =
+      reg.chaveSemana ||
+      obterChaveSemanaDomingo(
+        Number.isNaN(dataRef.getTime()) ? new Date() : dataRef,
+      );
+    const chaveStorage = `${prefixoUsuario}${chaveSemana}`;
+    const lista = agrupados.get(chaveStorage) ?? [];
+    lista.push(reg);
+    agrupados.set(chaveStorage, lista);
+  }
+
+  for (const [chaveStorage, lista] of agrupados.entries()) {
+    localStorage.setItem(chaveStorage, JSON.stringify(lista));
+  }
 }
 
 /* ---------- Página ---------- */
@@ -480,21 +536,39 @@ export default function TreinoDoDiaPage() {
     }
   }
 
-  function handleConcluirTreino() {
+  async function handleConcluirTreino() {
     marcarDiaComoFeito();
     if (usuarioId !== undefined) {
       const tempoFinalSeg = calcularTempoDecorridoSeg(inicioTreinoMs);
+      const idLocal = gerarIdRegistro();
+      const concluidoEmLocal = new Date().toISOString();
 
       registrarConclusaoNaSemana(usuarioId, tempoFinalSeg, {
+        id: idLocal,
+        concluidoEm: concluidoEmLocal,
+        planoId: planoTreino?.id,
         dia: diaEfetivo,
         codigoTreino,
         tipo: "treino",
       });
+
+      try {
+        await registrarConclusaoProgressoAPI(usuarioId, {
+          planoId: planoTreino?.id,
+          dia: diaEfetivo,
+          codigoTreino,
+          tipo: "treino",
+          duracaoSeg: tempoFinalSeg,
+          caloriasKcal: 0,
+        });
+      } catch {
+        // Cache local já registrado; sincroniza na próxima leitura
+      }
     }
     router.push("/area-aluno");
   }
 
-  function handleRegistrarCardio(e: React.FormEvent<HTMLFormElement>) {
+  async function handleRegistrarCardio(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!treinoIniciado || cardioConcluido || usuarioId === undefined) return;
 
@@ -506,11 +580,25 @@ export default function TreinoDoDiaPage() {
 
     const kcalArredondadas = Math.round(valorNumerico);
     registrarConclusaoNaSemana(usuarioId, 0, {
+      planoId: planoTreino?.id,
       dia: diaEfetivo,
       codigoTreino: "Cardio",
       caloriasKcal: kcalArredondadas,
       tipo: "cardio",
     });
+
+    try {
+      await registrarConclusaoProgressoAPI(usuarioId, {
+        planoId: planoTreino?.id,
+        dia: diaEfetivo,
+        codigoTreino: "Cardio",
+        tipo: "cardio",
+        duracaoSeg: 0,
+        caloriasKcal: kcalArredondadas,
+      });
+    } catch {
+      // Cache local já registrado; sincroniza na próxima leitura
+    }
 
     marcarDiaComoFeito();
     setCardioRegistradoKcal(kcalArredondadas);
@@ -639,7 +727,7 @@ export default function TreinoDoDiaPage() {
                               {item.ordem ?? indice + 1}. {nomeExercicio}
                             </h2>
                             <span className="text-sm font-semibold text-gray-800">
-                              • {grupoMuscular}
+                              - {grupoMuscular}
                             </span>
                           </div>
 
