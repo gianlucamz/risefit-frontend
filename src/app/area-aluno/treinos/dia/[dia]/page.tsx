@@ -119,12 +119,32 @@ export function montarChaveTreinoConcluido(
   return `risefit_treino_concluido_${usuarioId}_${planoId ?? "padrao"}_dia_${dia}`;
 }
 
-export function montarChaveHistoricoSemana(usuarioId: string | number): string {
-  return `risefit_conclusoes_semana_${usuarioId}`;
+export function obterChaveSemanaDomingo(dataBase: Date = new Date()): string {
+  const referencia = new Date(
+    dataBase.getFullYear(),
+    dataBase.getMonth(),
+    dataBase.getDate(),
+  );
+  referencia.setDate(referencia.getDate() - referencia.getDay());
+
+  const ano = referencia.getFullYear();
+  const mes = String(referencia.getMonth() + 1).padStart(2, "0");
+  const dia = String(referencia.getDate()).padStart(2, "0");
+  return `${ano}-${mes}-${dia}`;
 }
 
-export function registrarConclusaoNaSemana(usuarioId: string | number): number {
-  const chave = montarChaveHistoricoSemana(usuarioId);
+export function montarChaveHistoricoSemana(
+  usuarioId: string | number,
+  dataBase: Date = new Date(),
+): string {
+  return `risefit_conclusoes_semana_${usuarioId}_${obterChaveSemanaDomingo(dataBase)}`;
+}
+
+export function registrarConclusaoNaSemana(
+  usuarioId: string | number,
+  dataBase: Date = new Date(),
+): number {
+  const chave = montarChaveHistoricoSemana(usuarioId, dataBase);
   let registros: string[] = [];
 
   try {
@@ -386,7 +406,6 @@ export default function TreinoDoDiaPage() {
           </div>
         ) : (
           <div className="space-y-5">
-            {/* Barra de controle: Iniciar treino / Concluir treino */}
             <div className="flex flex-col justify-between gap-3 border border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center">
               <div>
                 <p className="text-base font-bold text-dark">
@@ -439,7 +458,6 @@ export default function TreinoDoDiaPage() {
               </div>
             </div>
 
-            {/* Lista de exercícios */}
             <ol className="space-y-3.5">
               {exercicios.map((item, indice) => {
                 const chave = chaveChaveExercicio(item, indice);
@@ -501,7 +519,6 @@ export default function TreinoDoDiaPage() {
                         </div>
                       </div>
 
-                      {/* Botão Concluir exercício: disponível apenas após Iniciar treino */}
                       {treinoIniciado ? (
                         <button
                           type="button"
@@ -528,7 +545,6 @@ export default function TreinoDoDiaPage() {
                       )}
                     </div>
 
-                    {/* Descrição sobre a execução do exercício */}
                     <div className="mt-3.5 border-t border-gray-300/80 pt-3">
                       <p className="text-base font-bold text-dark">
                         Como executar:

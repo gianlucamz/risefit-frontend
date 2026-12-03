@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   montarChaveHistoricoSemana,
   montarChaveTreinoConcluido,
+  obterChaveSemanaDomingo,
 } from "@/app/area-aluno/treinos/dia/[dia]/page";
 import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
 import { formatarDuracao, formatarMoeda, resumoSemana } from "@/data/aluno";
@@ -92,9 +93,43 @@ function obterDivisoesDoPlano(
     }));
 }
 
-function obterTotalConclusoesSemana(usuarioId: string | number): number {
+function formatarDataCurta(data: Date): string {
+  const dia = String(data.getDate()).padStart(2, "0");
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  return `${dia}/${mes}`;
+}
+
+function formatarChaveIso(data: Date): string {
+  const ano = data.getFullYear();
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  const dia = String(data.getDate()).padStart(2, "0");
+  return `${ano}-${mes}-${dia}`;
+}
+
+function obterPeriodoSemana(dataBase: Date = new Date()): string {
+  const hoje = new Date(
+    dataBase.getFullYear(),
+    dataBase.getMonth(),
+    dataBase.getDate(),
+  );
+
+  const domingo = new Date(hoje);
+  domingo.setDate(hoje.getDate() - hoje.getDay());
+
+  const sabado = new Date(domingo);
+  sabado.setDate(domingo.getDate() + 6);
+
+  return `${formatarDataCurta(domingo)} a ${formatarDataCurta(sabado)}`;
+}
+
+function obterTotalConclusoesSemana(
+  usuarioId: string | number,
+  dataBase: Date = new Date(),
+): number {
   try {
-    const raw = localStorage.getItem(montarChaveHistoricoSemana(usuarioId));
+    const raw = localStorage.getItem(
+      montarChaveHistoricoSemana(usuarioId, dataBase),
+    );
     if (!raw) return 0;
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.length : 0;
@@ -116,6 +151,24 @@ export default function AreaDoAlunoPage() {
     () => true,
     () => false,
   );
+
+  const [dataReferencia, setDataReferencia] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    if (!montado) return;
+
+    const intervalo = window.setInterval(() => {
+      const agora = new Date();
+      setDataReferencia((anterior) =>
+        obterChaveSemanaDomingo(anterior) !== obterChaveSemanaDomingo(agora) ||
+        formatarChaveIso(anterior) !== formatarChaveIso(agora)
+          ? agora
+          : anterior,
+      );
+    }, 60_000);
+
+    return () => window.clearInterval(intervalo);
+  }, [montado]);
 
   let sessaoStorageId: string | number | undefined;
   let sessaoStorageNome: string | undefined;
@@ -273,12 +326,17 @@ export default function AreaDoAlunoPage() {
     planosTreino.find((p) => p.ativo) || planosTreino[0] || null;
   const divisoesTreino = obterDivisoesDoPlano(planoTreinoAtual);
 
+  const periodoSemana = obterPeriodoSemana(dataReferencia);
   const metaSemana = resumoSemana.meta > 0 ? resumoSemana.meta : 5;
   const conclusoesRegistradas =
     montado && usuarioId !== undefined
-      ? obterTotalConclusoesSemana(usuarioId)
-      : resumoSemana.concluidos;
+      ? obterTotalConclusoesSemana(usuarioId, dataReferencia)
+      : 0;
   const treinosConcluidosExibidos = Math.min(conclusoesRegistradas, metaSemana);
+  const tempoSemanaExibido =
+    conclusoesRegistradas === 0 ? 0 : resumoSemana.tempoMin;
+  const caloriasSemanaExibidas =
+    conclusoesRegistradas === 0 ? "0 kcal" : resumoSemana.calorias;
 
   return (
     <PaginaInterna
@@ -404,8 +462,8 @@ export default function AreaDoAlunoPage() {
               <p className="text-base font-bold text-dark">
                 Treinos concluídos
               </p>
-              <p className="mt-0.5 text-sm text-gray-700">
-                {resumoSemana.periodo}
+              <p className="mt-0.5 text-sm font-medium text-gray-700">
+                {periodoSemana}
               </p>
             </div>
           </div>
@@ -414,12 +472,12 @@ export default function AreaDoAlunoPage() {
             <ResumoItem
               icone={<ClockIcon />}
               rotulo="Tempo de treino"
-              valor={formatarDuracao(resumoSemana.tempoMin)}
+              valor={formatarDuracao(tempoSemanaExibido)}
             />
             <ResumoItem
               icone={<FlameIcon />}
               rotulo="Calorias queimadas"
-              valor={resumoSemana.calorias}
+              valor={caloriasSemanaExibidas}
             />
             <ResumoItem
               icone={<ScaleIcon />}
