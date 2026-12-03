@@ -19,6 +19,8 @@ export interface RegistroConclusaoSemana {
   id: string;
   concluidoEm: string;
   duracaoSeg: number;
+  caloriasKcal?: number;
+  tipo?: "treino" | "cardio";
   dia?: number;
   codigoTreino?: string;
 }
@@ -201,6 +203,16 @@ export function obterRegistrosSemana(
               obj.duracaoSeg >= 0
                 ? Math.round(obj.duracaoSeg)
                 : 0,
+            caloriasKcal:
+              typeof obj.caloriasKcal === "number" &&
+              Number.isFinite(obj.caloriasKcal) &&
+              obj.caloriasKcal >= 0
+                ? Math.round(obj.caloriasKcal)
+                : 0,
+            tipo:
+              obj.tipo === "cardio" || obj.tipo === "treino"
+                ? obj.tipo
+                : undefined,
             dia: typeof obj.dia === "number" ? obj.dia : undefined,
             codigoTreino:
               typeof obj.codigoTreino === "string"
@@ -219,7 +231,12 @@ export function obterRegistrosSemana(
 export function registrarConclusaoNaSemana(
   usuarioId: string | number,
   duracaoSeg: number,
-  metaTreino?: { dia?: number; codigoTreino?: string },
+  metaTreino?: {
+    dia?: number;
+    codigoTreino?: string;
+    caloriasKcal?: number;
+    tipo?: "treino" | "cardio";
+  },
   dataBase: Date = new Date(),
 ): RegistroConclusaoSemana[] {
   const chave = montarChaveHistoricoSemana(usuarioId, dataBase);
@@ -229,6 +246,13 @@ export function registrarConclusaoNaSemana(
     id: gerarIdRegistro(),
     concluidoEm: new Date().toISOString(),
     duracaoSeg: Math.max(0, Math.round(duracaoSeg)),
+    caloriasKcal:
+      metaTreino?.caloriasKcal !== undefined &&
+      Number.isFinite(metaTreino.caloriasKcal) &&
+      metaTreino.caloriasKcal > 0
+        ? Math.round(metaTreino.caloriasKcal)
+        : 0,
+    tipo: metaTreino?.tipo ?? "treino",
     dia: metaTreino?.dia,
     codigoTreino: metaTreino?.codigoTreino,
   };
@@ -257,6 +281,12 @@ export default function TreinoDoDiaPage() {
   const [prontoParaConcluirTreino, setProntoParaConcluirTreino] =
     useState(false);
   const [inicioTreinoMs, setInicioTreinoMs] = useState<number | null>(null);
+
+  const [caloriasCardio, setCaloriasCardio] = useState("");
+  const [cardioRegistradoKcal, setCardioRegistradoKcal] = useState<
+    number | null
+  >(null);
+  const [feedbackCardio, setFeedbackCardio] = useState<string | null>(null);
 
   const montado = useSyncExternalStore(
     subscribeVazio,
@@ -365,9 +395,17 @@ export default function TreinoDoDiaPage() {
       : null;
 
   const exercicios = divisaoAtual?.exercicios ?? [];
-  const totalConcluidos = exercicios.filter((item, idx) =>
+  const totalExerciciosConcluidos = exercicios.filter((item, idx) =>
     Boolean(concluidos[chaveChaveExercicio(item, idx)]),
   ).length;
+
+  const cardioConcluido = cardioRegistradoKcal !== null;
+  const cardioBloqueado = !treinoIniciado || cardioConcluido;
+
+  const temDivisaoAtiva = Boolean(divisaoAtual);
+  const totalItensSessao = temDivisaoAtiva ? exercicios.length + 1 : 1;
+  const totalItensConcluidos =
+    totalExerciciosConcluidos + (cardioConcluido ? 1 : 0);
 
   function marcarDiaComoFeito() {
     if (usuarioId === undefined) return;
@@ -392,6 +430,9 @@ export default function TreinoDoDiaPage() {
     setInicioTreinoMs(Date.now());
     setTreinoIniciado(true);
     setProntoParaConcluirTreino(false);
+    setCardioRegistradoKcal(null);
+    setCaloriasCardio("");
+    setFeedbackCardio(null);
   }
 
   function handleReiniciarTreino() {
@@ -399,6 +440,9 @@ export default function TreinoDoDiaPage() {
     setTreinoIniciado(false);
     setInicioTreinoMs(null);
     setProntoParaConcluirTreino(false);
+    setCardioRegistradoKcal(null);
+    setCaloriasCardio("");
+    setFeedbackCardio(null);
   }
 
   function handleAlternarConclusao(chave: string) {
@@ -415,18 +459,20 @@ export default function TreinoDoDiaPage() {
 
     setConcluidos(proximoEstado);
 
-    const algumConcluido = chavesExercicios.some((k) =>
+    const algumExercicioConcluido = chavesExercicios.some((k) =>
       Boolean(proximoEstado[k]),
     );
-    const todosConcluidosAgora = chavesExercicios.every((k) =>
+    const todosExerciciosConcluidosAgora = chavesExercicios.every((k) =>
       Boolean(proximoEstado[k]),
     );
+    const todosItensConcluidosAgora =
+      todosExerciciosConcluidosAgora && cardioConcluido;
 
-    if (algumConcluido) {
+    if (algumExercicioConcluido || cardioConcluido) {
       setProntoParaConcluirTreino(true);
       marcarDiaComoFeito();
 
-      if (!jaEstavaConcluido && todosConcluidosAgora) {
+      if (!jaEstavaConcluido && todosItensConcluidosAgora) {
         rolarParaBotaoConcluir();
       }
     } else {
@@ -442,9 +488,45 @@ export default function TreinoDoDiaPage() {
       registrarConclusaoNaSemana(usuarioId, tempoFinalSeg, {
         dia: diaEfetivo,
         codigoTreino,
+        tipo: "treino",
       });
     }
     router.push("/area-aluno");
+  }
+
+  function handleRegistrarCardio(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!treinoIniciado || cardioConcluido || usuarioId === undefined) return;
+
+    const valorNumerico = Number(caloriasCardio.replace(",", "."));
+    if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) {
+      setFeedbackCardio("Informe um valor de calorias (kcal) maior que zero.");
+      return;
+    }
+
+    const kcalArredondadas = Math.round(valorNumerico);
+    registrarConclusaoNaSemana(usuarioId, 0, {
+      dia: diaEfetivo,
+      codigoTreino: "Cardio",
+      caloriasKcal: kcalArredondadas,
+      tipo: "cardio",
+    });
+
+    marcarDiaComoFeito();
+    setCardioRegistradoKcal(kcalArredondadas);
+    setCaloriasCardio("");
+    setProntoParaConcluirTreino(true);
+    setFeedbackCardio(
+      `${kcalArredondadas} kcal adicionadas ao resumo da semana.`,
+    );
+
+    const todosExerciciosJaConcluidos = exercicios.every((item, idx) =>
+      Boolean(concluidos[chaveChaveExercicio(item, idx)]),
+    );
+
+    if (todosExerciciosJaConcluidos) {
+      rolarParaBotaoConcluir();
+    }
   }
 
   if (!montado) return null;
@@ -461,187 +543,294 @@ export default function TreinoDoDiaPage() {
           : "Acompanhe a execução e o progresso dos exercícios deste treino."
       }
     >
-      <Cartao titulo={`Exercícios — ${codigoTreino}`} classeCabecalho="mb-5">
-        {carregando ? (
-          <p className="py-4 text-base text-gray-800">
-            Carregando exercícios do treino...
-          </p>
-        ) : erro ? (
-          <p className="py-4 text-base font-medium text-red-700">{erro}</p>
-        ) : !divisaoAtual || exercicios.length === 0 ? (
-          <div className="py-4 text-base text-gray-800">
-            <p className="font-semibold text-dark">
-              Nenhum exercício encontrado para este treino.
+      <div className="space-y-6">
+        <Cartao titulo={`Exercícios — ${codigoTreino}`} classeCabecalho="mb-5">
+          {carregando ? (
+            <p className="py-4 text-base text-gray-800">
+              Carregando exercícios do treino...
             </p>
-            <p className="mt-1 text-sm font-medium text-gray-700">
-              Volte para a Área do Aluno para escolher outra divisão.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            {/* Barra de controle */}
-            <div className="flex flex-col justify-between gap-3 border border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center">
-              <div>
-                <p className="text-base font-bold text-dark">
-                  {prontoParaConcluirTreino
-                    ? "Treino pronto para concluir"
-                    : treinoIniciado
-                      ? "Treino em andamento"
-                      : "Treino não iniciado"}
-                </p>
+          ) : erro ? (
+            <p className="py-4 text-base font-medium text-red-700">{erro}</p>
+          ) : !divisaoAtual || exercicios.length === 0 ? (
+            <div className="py-4 text-base text-gray-800">
+              <p className="font-semibold text-dark">
+                Nenhum exercício encontrado para este treino.
+              </p>
+              <p className="mt-1 text-sm font-medium text-gray-700">
+                Volte para a Área do Aluno para escolher outra divisão.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Barra de controle */}
+              <div className="flex flex-col justify-between gap-3 border border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center">
+                <div>
+                  <p className="text-base font-bold text-dark">
+                    {prontoParaConcluirTreino
+                      ? "Treino pronto para concluir"
+                      : treinoIniciado
+                        ? "Treino em andamento"
+                        : "Treino não iniciado"}
+                  </p>
 
-                <p className="mt-0.5 text-sm font-medium text-gray-800">
-                  {prontoParaConcluirTreino
-                    ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
-                        exercicios.length === 1 ? "exercício" : "exercícios"
-                      } — clique em Concluir treino para voltar.`
-                    : treinoIniciado
-                      ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
-                          exercicios.length === 1 ? "exercício" : "exercícios"
-                        }`
-                      : null}
-                </p>
+                  <p className="mt-0.5 text-sm font-medium text-gray-800">
+                    {prontoParaConcluirTreino
+                      ? `Concluídos: ${totalItensConcluidos} de ${totalItensSessao} itens — clique em Concluir treino para voltar.`
+                      : treinoIniciado
+                        ? `Concluídos: ${totalItensConcluidos} de ${totalItensSessao} itens`
+                        : null}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {!treinoIniciado ? (
+                    <button
+                      type="button"
+                      onClick={handleIniciarTreino}
+                      className="cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+                    >
+                      Iniciar treino
+                    </button>
+                  ) : prontoParaConcluirTreino ? (
+                    <button
+                      ref={botaoConcluirTreinoRef}
+                      type="button"
+                      onClick={handleConcluirTreino}
+                      className="cursor-pointer scroll-mt-24 bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+                    >
+                      Concluir treino
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleReiniciarTreino}
+                      className="cursor-pointer border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-100"
+                    >
+                      Reiniciar sessão
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                {!treinoIniciado ? (
-                  <button
-                    type="button"
-                    onClick={handleIniciarTreino}
-                    className="cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
-                  >
-                    Iniciar treino
-                  </button>
-                ) : prontoParaConcluirTreino ? (
-                  <button
-                    ref={botaoConcluirTreinoRef}
-                    type="button"
-                    onClick={handleConcluirTreino}
-                    className="cursor-pointer scroll-mt-24 bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
-                  >
-                    Concluir treino
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleReiniciarTreino}
-                    className="cursor-pointer border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-100"
-                  >
-                    Reiniciar sessão
-                  </button>
-                )}
+              <ol className="space-y-3.5">
+                {exercicios.map((item, indice) => {
+                  const chave = chaveChaveExercicio(item, indice);
+                  const concluido = Boolean(concluidos[chave]);
+                  const nomeExercicio =
+                    item.exercicio?.nome || `Exercício #${item.exercicioId}`;
+                  const grupoMuscular =
+                    item.exercicio?.grupoMuscular ||
+                    "Grupo muscular não informado";
+                  const descricaoExecucao = obterDescricaoExecucao(item);
+
+                  return (
+                    <li
+                      key={chave}
+                      className={`border p-4 transition-colors ${
+                        concluido
+                          ? "border-gray-300 bg-gray-200/80 text-gray-700"
+                          : "border-gray-200 bg-white"
+                      }`}
+                    >
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                        <div>
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <h2 className="text-lg font-bold text-dark">
+                              {item.ordem ?? indice + 1}. {nomeExercicio}
+                            </h2>
+                            <span className="text-sm font-semibold text-gray-800">
+                              • {grupoMuscular}
+                            </span>
+                          </div>
+
+                          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-gray-800">
+                            <span>
+                              <strong className="font-bold text-dark">
+                                Séries:
+                              </strong>{" "}
+                              {item.series}
+                            </span>
+                            <span>
+                              <strong className="font-bold text-dark">
+                                Repetições:
+                              </strong>{" "}
+                              {item.repeticoes}
+                            </span>
+                            {item.carga && item.carga.trim() && (
+                              <span>
+                                <strong className="font-bold text-dark">
+                                  Carga:
+                                </strong>{" "}
+                                {item.carga.trim()}
+                              </span>
+                            )}
+                            <span>
+                              <strong className="font-bold text-dark">
+                                Descanso:
+                              </strong>{" "}
+                              {formatarDescanso(item.descansoSeg)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {treinoIniciado ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAlternarConclusao(chave)}
+                            className={`shrink-0 cursor-pointer px-4 py-2 text-sm font-semibold transition-colors ${
+                              concluido
+                                ? "border border-gray-400 bg-gray-300 text-gray-800 hover:bg-gray-400/70"
+                                : "bg-brand text-white hover:bg-[#6d28d9]"
+                            }`}
+                          >
+                            {concluido
+                              ? "Exercício concluído"
+                              : "Concluir exercício"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled
+                            title="Inicie o treino para concluir exercícios"
+                            className="shrink-0 cursor-not-allowed border border-gray-300 bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-500"
+                          >
+                            Concluir exercício
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="mt-3.5 border-t border-gray-300/80 pt-3">
+                        <p className="text-base font-bold text-dark">
+                          Como executar:
+                        </p>
+                        <p className="mt-1 whitespace-pre-line text-base leading-7 font-medium text-dark">
+                          {descricaoExecucao}
+                        </p>
+                      </div>
+
+                      {item.observacoes && item.observacoes.trim() && (
+                        <p className="mt-2.5 border-l-2 border-gray-400 pl-3 text-sm font-semibold text-gray-800">
+                          {item.observacoes.trim()}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
+        </Cartao>
+
+        <Cartao titulo="Cardio" classeCabecalho="mb-4">
+          <div
+            className={`border p-4 transition-colors ${
+              cardioConcluido
+                ? "border-gray-300 bg-gray-200/80 text-gray-700"
+                : "border-gray-200 bg-gray-50"
+            }`}
+          >
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="text-base font-bold text-dark">
+                    Registrar calorias de cardio
+                  </p>
+                  {cardioConcluido && (
+                    <span
+                      aria-label="Cardio concluído"
+                      title="Cardio concluído"
+                      className="inline-flex items-center text-brand"
+                    >
+                      <svg
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      >
+                        <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+                      </svg>
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-sm font-medium text-gray-800">
+                  {!treinoIniciado
+                    ? "Inicie o treino para informar quantas kcal você perdeu no cardio."
+                    : cardioConcluido
+                      ? `Cardio concluído (${cardioRegistradoKcal} kcal registradas).`
+                      : "Informe quantas kcal você perdeu."}
+                </p>
               </div>
             </div>
 
-            {/* Lista de exercícios */}
-            <ol className="space-y-3.5">
-              {exercicios.map((item, indice) => {
-                const chave = chaveChaveExercicio(item, indice);
-                const concluido = Boolean(concluidos[chave]);
-                const nomeExercicio =
-                  item.exercicio?.nome || `Exercício #${item.exercicioId}`;
-                const grupoMuscular =
-                  item.exercicio?.grupoMuscular ||
-                  "Grupo muscular não informado";
-                const descricaoExecucao = obterDescricaoExecucao(item);
+            <form
+              onSubmit={handleRegistrarCardio}
+              className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center"
+            >
+              <label htmlFor="kcal-cardio" className="sr-only">
+                Calorias gastas no cardio (kcal)
+              </label>
+              <input
+                id="kcal-cardio"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                disabled={cardioBloqueado}
+                placeholder={
+                  cardioConcluido
+                    ? `${cardioRegistradoKcal} kcal registradas`
+                    : "Ex.: 250 (kcal)"
+                }
+                value={caloriasCardio}
+                onChange={(e) => {
+                  setCaloriasCardio(e.target.value);
+                  if (feedbackCardio) setFeedbackCardio(null);
+                }}
+                className={`w-full border px-3.5 py-2.5 text-sm font-medium focus:outline-none sm:max-w-xs ${
+                  cardioBloqueado
+                    ? "cursor-not-allowed border-gray-300 bg-gray-100 text-gray-500 placeholder:text-gray-500"
+                    : "border-gray-300 bg-white text-dark placeholder:text-gray-500 focus:border-brand"
+                }`}
+              />
+              {cardioConcluido ? (
+                <button
+                  type="button"
+                  disabled
+                  className="shrink-0 cursor-not-allowed border border-gray-400 bg-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-800"
+                >
+                  Cardio concluído
+                </button>
+              ) : !treinoIniciado ? (
+                <button
+                  type="button"
+                  disabled
+                  title="Inicie o treino para adicionar kcal de cardio"
+                  className="shrink-0 cursor-not-allowed border border-gray-300 bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-500"
+                >
+                  Adicionar kcal
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="shrink-0 cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+                >
+                  Adicionar kcal
+                </button>
+              )}
+            </form>
 
-                return (
-                  <li
-                    key={chave}
-                    className={`border p-4 transition-colors ${
-                      concluido
-                        ? "border-gray-300 bg-gray-200/80 text-gray-700"
-                        : "border-gray-200 bg-white"
-                    }`}
-                  >
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                      <div>
-                        <div className="flex flex-wrap items-baseline gap-2">
-                          <h2 className="text-lg font-bold text-dark">
-                            {item.ordem ?? indice + 1}. {nomeExercicio}
-                          </h2>
-                          <span className="text-sm font-semibold text-gray-800">
-                            • {grupoMuscular}
-                          </span>
-                        </div>
-
-                        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-gray-800">
-                          <span>
-                            <strong className="font-bold text-dark">
-                              Séries:
-                            </strong>{" "}
-                            {item.series}
-                          </span>
-                          <span>
-                            <strong className="font-bold text-dark">
-                              Repetições:
-                            </strong>{" "}
-                            {item.repeticoes}
-                          </span>
-                          {item.carga && item.carga.trim() && (
-                            <span>
-                              <strong className="font-bold text-dark">
-                                Carga:
-                              </strong>{" "}
-                              {item.carga.trim()}
-                            </span>
-                          )}
-                          <span>
-                            <strong className="font-bold text-dark">
-                              Descanso:
-                            </strong>{" "}
-                            {formatarDescanso(item.descansoSeg)}
-                          </span>
-                        </div>
-                      </div>
-
-                      {treinoIniciado ? (
-                        <button
-                          type="button"
-                          onClick={() => handleAlternarConclusao(chave)}
-                          className={`shrink-0 cursor-pointer px-4 py-2 text-sm font-semibold transition-colors ${
-                            concluido
-                              ? "border border-gray-400 bg-gray-300 text-gray-800 hover:bg-gray-400/70"
-                              : "bg-brand text-white hover:bg-[#6d28d9]"
-                          }`}
-                        >
-                          {concluido
-                            ? "Exercício concluído"
-                            : "Concluir exercício"}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled
-                          title="Inicie o treino para concluir exercícios"
-                          className="shrink-0 cursor-not-allowed border border-gray-300 bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-500"
-                        >
-                          Concluir exercício
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="mt-3.5 border-t border-gray-300/80 pt-3">
-                      <p className="text-base font-bold text-dark">
-                        Como executar:
-                      </p>
-                      <p className="mt-1 whitespace-pre-line text-base leading-7 font-medium text-dark">
-                        {descricaoExecucao}
-                      </p>
-                    </div>
-
-                    {item.observacoes && item.observacoes.trim() && (
-                      <p className="mt-2.5 border-l-2 border-gray-400 pl-3 text-sm font-semibold text-gray-800">
-                        {item.observacoes.trim()}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
+            {feedbackCardio && (
+              <p className="mt-2.5 text-sm font-semibold text-brand">
+                {feedbackCardio}
+              </p>
+            )}
           </div>
-        )}
-      </Cartao>
+        </Cartao>
+      </div>
     </PaginaInterna>
   );
 }

@@ -4,6 +4,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  EVENTO_PESO_ATUALIZADO,
+  formatarPesoKgs,
+  obterPesoUsuario,
+} from "@/app/area-aluno/historico/page";
+import {
   montarChaveTreinoConcluido,
   obterChaveSemanaDomingo,
   obterRegistrosSemana,
@@ -21,6 +26,25 @@ import {
 } from "@/services/api";
 
 const subscribeVazio = () => () => {};
+
+function subscribePesoStorage(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  window.addEventListener(EVENTO_PESO_ATUALIZADO, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+
+  return () => {
+    window.removeEventListener(EVENTO_PESO_ATUALIZADO, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+function obterSnapshotPesoStorage(
+  usuarioId: string | number | undefined,
+): string {
+  const peso = obterPesoUsuario(usuarioId);
+  return peso !== null ? String(peso) : "";
+}
 
 function gerarLetraDia(dia: number): string {
   if (!Number.isInteger(dia) || dia < 1) return "A";
@@ -184,6 +208,18 @@ export default function AreaDoAlunoPage() {
     ? (usuarioSessao?.id ?? sessaoStorageId)
     : undefined;
 
+  const snapshotPesoStorage = useSyncExternalStore(
+    subscribePesoStorage,
+    () => obterSnapshotPesoStorage(usuarioId),
+    () => "",
+  );
+
+  const pesoSalvo =
+    montado && usuarioId !== undefined && snapshotPesoStorage !== ""
+      ? Number(snapshotPesoStorage)
+      : null;
+  const pesoExibido = montado ? formatarPesoKgs(pesoSalvo) : "Não informado";
+
   useEffect(() => {
     if (!montado) return;
 
@@ -328,8 +364,11 @@ export default function AreaDoAlunoPage() {
       ? Math.max(1, Math.round(totalSegundosSemana / 60))
       : 0;
 
-  const caloriasSemanaExibidas =
-    conclusoesRegistradas === 0 ? "0 kcal" : resumoSemana.calorias;
+  const totalKcalSemana = registrosSemana.reduce(
+    (acc, item) => acc + (item.caloriasKcal || 0),
+    0,
+  );
+  const caloriasSemanaExibidas = `${totalKcalSemana} kcal`;
 
   return (
     <PaginaInterna
@@ -437,7 +476,7 @@ export default function AreaDoAlunoPage() {
                             ? "exercício"
                             : "exercícios"}
                         </span>
-                        <span aria-hidden="true">→</span>
+                        <ChevronRightIcon />
                       </div>
                     </Link>
                   </div>
@@ -475,7 +514,7 @@ export default function AreaDoAlunoPage() {
             <ResumoItem
               icone={<ScaleIcon />}
               rotulo="Peso atual"
-              valor={resumoSemana.peso}
+              valor={pesoExibido}
             />
           </ul>
 
@@ -564,6 +603,23 @@ function ResumoItem({
       </div>
       <p className="mt-1 pl-6 text-lg font-bold text-dark">{valor}</p>
     </li>
+  );
+}
+
+function ChevronRightIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 text-gray-700"
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
   );
 }
 
