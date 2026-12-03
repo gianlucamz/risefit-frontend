@@ -1,24 +1,101 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import ListaExercicios from "@/components/ListaExercicios";
+import { montarChaveTreinoConcluido } from "@/app/area-aluno/treinos/dia/[dia]/page";
 import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
-import {
-  formatarDuracao,
-  formatarMoeda,
-  resumoSemana,
-  treinoDoDia,
-} from "@/data/aluno";
+import { formatarDuracao, formatarMoeda, resumoSemana } from "@/data/aluno";
 import { salvarSessao, useUsuarioLogado } from "@/lib/sessao";
-import { obterUsuarioAPI, type UsuarioDetalhes } from "@/services/api";
+import {
+  obterPlanosTreinoAPI,
+  obterUsuarioAPI,
+  type DivisaoPlanoTreinoAPI,
+  type PlanoTreinoAPI,
+  type PlanoTreinoExercicioAPI,
+  type UsuarioDetalhes,
+} from "@/services/api";
 
 const subscribeVazio = () => () => {};
+
+function gerarLetraDia(dia: number): string {
+  if (!Number.isInteger(dia) || dia < 1) return "A";
+  if (dia <= 26) return String.fromCharCode(64 + dia);
+  return String(dia);
+}
+
+function ordenarExercicios(
+  lista: PlanoTreinoExercicioAPI[],
+): PlanoTreinoExercicioAPI[] {
+  return [...lista].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+}
+
+function obterDivisoesDoPlano(
+  plano: PlanoTreinoAPI | null,
+): DivisaoPlanoTreinoAPI[] {
+  if (!plano) return [];
+
+  if (Array.isArray(plano.divisoes) && plano.divisoes.length > 0) {
+    return [...plano.divisoes]
+      .sort((a, b) => a.dia - b.dia)
+      .map((div) => {
+        const letra = div.letra || gerarLetraDia(div.dia);
+        return {
+          ...div,
+          letra,
+          codigo: div.codigo || `Treino ${letra}`,
+          titulo: div.titulo || div.codigo || `Treino ${letra}`,
+          exercicios: ordenarExercicios(div.exercicios ?? []),
+        };
+      });
+  }
+
+  const exercicios = plano.exercicios ?? [];
+  if (exercicios.length === 0) return [];
+
+  const grupos = new Map<number, DivisaoPlanoTreinoAPI>();
+
+  for (const item of exercicios) {
+    const dia = typeof item.dia === "number" && item.dia > 0 ? item.dia : 1;
+    const letra = gerarLetraDia(dia);
+    const codigo = `Treino ${letra}`;
+
+    let grupo = grupos.get(dia);
+    if (!grupo) {
+      grupo = {
+        dia,
+        letra,
+        codigo,
+        titulo: item.tituloDia?.trim() || codigo,
+        exercicios: [],
+      };
+      grupos.set(dia, grupo);
+    } else if (
+      grupo.titulo === codigo &&
+      item.tituloDia &&
+      item.tituloDia.trim()
+    ) {
+      grupo.titulo = item.tituloDia.trim();
+    }
+
+    grupo.exercicios.push(item);
+  }
+
+  return Array.from(grupos.values())
+    .sort((a, b) => a.dia - b.dia)
+    .map((grupo) => ({
+      ...grupo,
+      exercicios: ordenarExercicios(grupo.exercicios),
+    }));
+}
 
 export default function AreaDoAlunoPage() {
   const router = useRouter();
   const usuarioSessao = useUsuarioLogado();
   const [usuario, setUsuario] = useState<UsuarioDetalhes | null>(null);
+  const [planosTreino, setPlanosTreino] = useState<PlanoTreinoAPI[]>([]);
+  const [carregandoTreinos, setCarregandoTreinos] = useState(false);
+  const [erroTreinos, setErroTreinos] = useState<string | null>(null);
 
   const montado = useSyncExternalStore(
     subscribeVazio,
@@ -52,7 +129,9 @@ export default function AreaDoAlunoPage() {
     }
   }
 
-  const usuarioId = montado ? (usuarioSessao?.id ?? sessaoStorageId) : undefined;
+  const usuarioId = montado
+    ? (usuarioSessao?.id ?? sessaoStorageId)
+    : undefined;
 
   useEffect(() => {
     if (!montado) return;
@@ -68,11 +147,18 @@ export default function AreaDoAlunoPage() {
     let ativo = true;
 
     async function carregarDados() {
+      setCarregandoTreinos(true);
+      setErroTreinos(null);
+
       try {
-        const dados = await obterUsuarioAPI(usuarioId!);
+        const [dados, planos] = await Promise.all([
+          obterUsuarioAPI(usuarioId!),
+          obterPlanosTreinoAPI(Number(usuarioId)).catch(() => []),
+        ]);
         if (!ativo) return;
 
         setUsuario(dados);
+        setPlanosTreino(Array.isArray(planos) ? planos : []);
 
         const persistir = Boolean(localStorage.getItem("usuario"));
         const rawAtual =
@@ -114,6 +200,17 @@ export default function AreaDoAlunoPage() {
         );
       } catch (e) {
         console.error("Erro ao carregar dados do aluno:", e);
+        if (ativo) {
+          setErroTreinos(
+            e instanceof Error
+              ? e.message
+              : "Não foi possível carregar seus treinos agora.",
+          );
+        }
+      } finally {
+        if (ativo) {
+          setCarregandoTreinos(false);
+        }
       }
     }
 
@@ -158,6 +255,10 @@ export default function AreaDoAlunoPage() {
       ? `${formatarMoeda(Number(plano.preco))}/mês`
       : "—";
 
+  const planoTreinoAtual =
+    planosTreino.find((p) => p.ativo) || planosTreino[0] || null;
+  const divisoesTreino = obterDivisoesDoPlano(planoTreinoAtual);
+
   return (
     <PaginaInterna
       voltar={{ href: "/", rotulo: "Voltar para a página inicial" }}
@@ -166,21 +267,112 @@ export default function AreaDoAlunoPage() {
     >
       {/* ============ GRID PRINCIPAL (2 COLUNAS NO DESKTOP) ============ */}
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        {/* Coluna Esquerda — Meu treino de hoje */}
-        <Cartao titulo="Meu treino de hoje" classeCabecalho="mb-4">
-          <p className="text-base text-dark">
-            {treinoDoDia.titulo} ({treinoDoDia.foco})
-          </p>
-          <p className="mt-2 text-xs text-gray-500">
-            {treinoDoDia.diaSemana}, {treinoDoDia.dataLonga}
-          </p>
+        {/* Coluna Esquerda — Treinos por divisão */}
+        <Cartao titulo="Treinos" classeCabecalho="mb-5">
+          {planoTreinoAtual?.nome && (
+            <p className="mb-4 text-sm font-medium text-gray-700">
+              {planoTreinoAtual.nome}
+            </p>
+          )}
 
-          <div className="mt-5">
-            <ListaExercicios
-              exercicios={treinoDoDia.exercicios}
-              hrefTreino={`/area-aluno/treinos/${treinoDoDia.id}`}
-            />
-          </div>
+          {carregandoTreinos ? (
+            <p className="py-4 text-base text-gray-700">
+              Carregando seus treinos...
+            </p>
+          ) : erroTreinos ? (
+            <p className="py-4 text-base font-medium text-red-700">
+              {erroTreinos}
+            </p>
+          ) : divisoesTreino.length === 0 ? (
+            <div className="py-4 text-base text-gray-700">
+              <p className="font-semibold text-dark">
+                Você ainda não tem um plano de treino vinculado à sua conta.
+              </p>
+              <p className="mt-1 text-sm text-gray-700">
+                Fale com seu profissional ou com a equipe RiseFit para montar
+                seu treino personalizado.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-200 border-t border-b border-gray-200">
+              {divisoesTreino.map((divisao) => {
+                const rotuloPrincipal =
+                  divisao.codigo || `Treino ${divisao.letra}`;
+                const subtituloDivisao =
+                  divisao.titulo &&
+                  divisao.titulo.trim().toLowerCase() !==
+                    rotuloPrincipal.trim().toLowerCase()
+                    ? divisao.titulo.trim()
+                    : null;
+                const hrefTreino = planoTreinoAtual?.id
+                  ? `/area-aluno/treinos/dia/${divisao.dia}?planoId=${planoTreinoAtual.id}`
+                  : `/area-aluno/treinos/dia/${divisao.dia}`;
+
+                const treinoConcluido =
+                  montado && usuarioId !== undefined
+                    ? Boolean(
+                        localStorage.getItem(
+                          montarChaveTreinoConcluido(
+                            usuarioId,
+                            planoTreinoAtual?.id,
+                            divisao.dia,
+                          ),
+                        ),
+                      )
+                    : false;
+
+                return (
+                  <div key={divisao.dia} className="py-3">
+                    <Link
+                      href={hrefTreino}
+                      className="flex w-full items-center justify-between gap-3 bg-gray-50 px-4 py-3.5 text-left text-dark transition-colors hover:bg-gray-100"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-base font-bold text-dark">
+                          {rotuloPrincipal}
+                        </span>
+                        {subtituloDivisao && (
+                          <span className="text-sm font-medium text-gray-700">
+                            — {subtituloDivisao}
+                          </span>
+                        )}
+                        {treinoConcluido && (
+                          <span
+                            aria-label="Treino concluído"
+                            title="Treino concluído"
+                            className="inline-flex items-center text-brand"
+                          >
+                            <svg
+                              viewBox="0 0 20 20"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-4 w-4"
+                              aria-hidden="true"
+                            >
+                              <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+                            </svg>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-3 text-sm font-semibold text-gray-800">
+                        <span>
+                          {divisao.exercicios.length}{" "}
+                          {divisao.exercicios.length === 1
+                            ? "exercício"
+                            : "exercícios"}
+                        </span>
+                        <span aria-hidden="true">→</span>
+                      </div>
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </Cartao>
 
         {/* Coluna Direita — Resumo da semana */}
@@ -194,7 +386,7 @@ export default function AreaDoAlunoPage() {
               <p className="text-base font-bold text-dark">
                 Treinos concluídos
               </p>
-              <p className="mt-0.5 text-xs text-gray-500">
+              <p className="mt-0.5 text-sm text-gray-700">
                 {resumoSemana.periodo}
               </p>
             </div>
@@ -226,16 +418,16 @@ export default function AreaDoAlunoPage() {
 
       {/* ============ BLOCO INFERIOR — MEU PLANO ============ */}
       <Cartao titulo="Meu plano" className="mt-6" classeCabecalho="mb-4">
-        <dl className="space-y-3 text-sm">
+        <dl className="space-y-3 text-base">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-            <dt className="text-gray-500">
+            <dt className="font-medium text-gray-700">
               {plano?.nome || "Nenhum plano ativo"}
             </dt>
-            <dd className="text-base font-bold text-dark">{precoFormatado}</dd>
+            <dd className="text-lg font-bold text-dark">{precoFormatado}</dd>
           </div>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-            <dt className="text-gray-500">Situação</dt>
-            <dd className="text-base font-bold text-dark">{situacaoPlano}</dd>
+            <dt className="font-medium text-gray-700">Situação</dt>
+            <dd className="text-lg font-bold text-dark">{situacaoPlano}</dd>
           </div>
         </dl>
 
@@ -297,13 +489,11 @@ function ResumoItem({
 }) {
   return (
     <li className="py-4">
-      <div className="flex items-center gap-2 text-xs text-gray-500">
-        <span className="shrink-0 text-gray-700">{icone}</span>
+      <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
+        <span className="shrink-0 text-gray-800">{icone}</span>
         <span>{rotulo}</span>
       </div>
-      <p className="mt-1 pl-6 text-base font-bold text-dark sm:text-lg">
-        {valor}
-      </p>
+      <p className="mt-1 pl-6 text-lg font-bold text-dark">{valor}</p>
     </li>
   );
 }

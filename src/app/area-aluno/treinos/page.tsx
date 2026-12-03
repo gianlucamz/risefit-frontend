@@ -1,35 +1,19 @@
 import type { Metadata } from "next";
-import ListaExercicios from "@/components/ListaExercicios";
-import { BotaoLink, Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
-import { treinoDoDia, treinosAnteriores } from "@/data/aluno";
+import TreinosAluno from "@/components/TreinosAluno";
+import { Cartao, LinkSeta, PaginaInterna } from "@/components/PainelUI";
+import { treinosAnteriores } from "@/data/aluno";
 
 export const metadata: Metadata = { title: "Meus treinos | RiseFit" };
 
 export default function MeusTreinosPage() {
-  const hrefHoje = `/area-aluno/treinos/${treinoDoDia.id}`;
-
   return (
     <PaginaInterna
       voltar={{ href: "/area-aluno", texto: "Área do Aluno" }}
       titulo="Meus treinos"
-      subtitulo="Confira o treino de hoje e consulte suas sessões anteriores."
+      subtitulo="Escolha a divisão do seu plano e consulte suas sessões anteriores."
     >
       <div className="grid items-start gap-6 lg:grid-cols-[1.45fr_1fr]">
-        <Cartao titulo="Treino do dia">
-          <p className="text-dark">
-            {treinoDoDia.titulo} ({treinoDoDia.foco})
-          </p>
-          <div className="mt-4 mb-4 flex items-center justify-between text-sm">
-            <span className="text-gray-500">{treinoDoDia.dataCurta}</span>
-            <span className="font-semibold text-dark">Ainda não iniciado</span>
-          </div>
-          <ListaExercicios exercicios={treinoDoDia.exercicios} hrefTreino={hrefHoje} />
-          <div className="mt-4">
-            <BotaoLink href={hrefHoje} larguraTotal>
-              Abrir treino
-            </BotaoLink>
-          </div>
-        </Cartao>
+        <TreinosAluno />
 
         <Cartao titulo="Treinos anteriores">
           <p className="text-sm text-gray-500">Semana anterior • 26/10 a 01/11</p>

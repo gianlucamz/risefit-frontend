@@ -1,0 +1,522 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Cartao, PaginaInterna } from "@/components/PainelUI";
+import { useUsuarioLogado } from "@/lib/sessao";
+import {
+  obterPlanosTreinoAPI,
+  type DivisaoPlanoTreinoAPI,
+  type PlanoTreinoAPI,
+  type PlanoTreinoExercicioAPI,
+} from "@/services/api";
+
+const subscribeVazio = () => () => {};
+
+function gerarLetraDia(dia: number): string {
+  if (!Number.isInteger(dia) || dia < 1) return "A";
+  if (dia <= 26) return String.fromCharCode(64 + dia);
+  return String(dia);
+}
+
+function ordenarExercicios(
+  lista: PlanoTreinoExercicioAPI[],
+): PlanoTreinoExercicioAPI[] {
+  return [...lista].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+}
+
+function obterDivisoesDoPlano(
+  plano: PlanoTreinoAPI | null,
+): DivisaoPlanoTreinoAPI[] {
+  if (!plano) return [];
+
+  if (Array.isArray(plano.divisoes) && plano.divisoes.length > 0) {
+    return [...plano.divisoes]
+      .sort((a, b) => a.dia - b.dia)
+      .map((div) => {
+        const letra = div.letra || gerarLetraDia(div.dia);
+        return {
+          ...div,
+          letra,
+          codigo: div.codigo || `Treino ${letra}`,
+          titulo: div.titulo || div.codigo || `Treino ${letra}`,
+          exercicios: ordenarExercicios(div.exercicios ?? []),
+        };
+      });
+  }
+
+  const exercicios = plano.exercicios ?? [];
+  if (exercicios.length === 0) return [];
+
+  const grupos = new Map<number, DivisaoPlanoTreinoAPI>();
+
+  for (const item of exercicios) {
+    const dia = typeof item.dia === "number" && item.dia > 0 ? item.dia : 1;
+    const letra = gerarLetraDia(dia);
+    const codigo = `Treino ${letra}`;
+
+    let grupo = grupos.get(dia);
+    if (!grupo) {
+      grupo = {
+        dia,
+        letra,
+        codigo,
+        titulo: item.tituloDia?.trim() || codigo,
+        exercicios: [],
+      };
+      grupos.set(dia, grupo);
+    } else if (
+      grupo.titulo === codigo &&
+      item.tituloDia &&
+      item.tituloDia.trim()
+    ) {
+      grupo.titulo = item.tituloDia.trim();
+    }
+
+    grupo.exercicios.push(item);
+  }
+
+  return Array.from(grupos.values())
+    .sort((a, b) => a.dia - b.dia)
+    .map((grupo) => ({
+      ...grupo,
+      exercicios: ordenarExercicios(grupo.exercicios),
+    }));
+}
+
+function formatarDescanso(segundos?: number | null): string {
+  if (segundos === null || segundos === undefined) return "Não informado";
+  if (segundos < 60) return `${segundos}s`;
+  const min = Math.floor(segundos / 60);
+  const seg = segundos % 60;
+  return seg > 0 ? `${min}min ${seg}s` : `${min}min`;
+}
+
+function obterDescricaoExecucao(item: PlanoTreinoExercicioAPI): string {
+  const passoAPasso = item.exercicio?.passoAPasso?.trim();
+  if (passoAPasso) return passoAPasso;
+
+  const descricao = item.exercicio?.descricao?.trim();
+  if (descricao) return descricao;
+
+  return "Execute o movimento com amplitude controlada, postura estável e respiração contínua.";
+}
+
+function chaveChaveExercicio(
+  item: PlanoTreinoExercicioAPI,
+  indice: number,
+): string {
+  return String(
+    item.id ?? `${item.exercicioId}-${item.ordem ?? indice + 1}-${indice}`,
+  );
+}
+
+export function montarChaveTreinoConcluido(
+  usuarioId: string | number,
+  planoId: number | string | undefined,
+  dia: number,
+): string {
+  return `risefit_treino_concluido_${usuarioId}_${planoId ?? "padrao"}_dia_${dia}`;
+}
+
+interface ResultadoPlano {
+  chaveUsuario: string;
+  plano: PlanoTreinoAPI | null;
+  erro: string | null;
+}
+
+export default function TreinoDoDiaPage() {
+  const router = useRouter();
+  const params = useParams<{ dia: string }>();
+  const searchParams = useSearchParams();
+  const usuarioSessao = useUsuarioLogado();
+
+  const diaParam = Number(params?.dia);
+  const diaAlvo = Number.isInteger(diaParam) && diaParam > 0 ? diaParam : 1;
+  const planoIdQuery = Number(searchParams.get("planoId"));
+
+  const botaoConcluirTreinoRef = useRef<HTMLButtonElement | null>(null);
+  const [resultado, setResultado] = useState<ResultadoPlano | null>(null);
+  const [treinoIniciado, setTreinoIniciado] = useState(false);
+  const [concluidos, setConcluidos] = useState<Record<string, boolean>>({});
+  const [prontoParaConcluirTreino, setProntoParaConcluirTreino] =
+    useState(false);
+
+  const montado = useSyncExternalStore(
+    subscribeVazio,
+    () => true,
+    () => false,
+  );
+
+  let sessaoStorageId: string | number | undefined;
+  let temSessaoStorage = false;
+
+  if (montado) {
+    const raw =
+      localStorage.getItem("usuario") || sessionStorage.getItem("usuario");
+    if (raw) {
+      temSessaoStorage = true;
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const obj = parsed as Record<string, unknown>;
+          if (typeof obj.id === "number" || typeof obj.id === "string") {
+            sessaoStorageId = obj.id;
+          }
+        }
+      } catch {
+        temSessaoStorage = false;
+      }
+    }
+  }
+
+  const usuarioId = montado
+    ? (usuarioSessao?.id ?? sessaoStorageId)
+    : undefined;
+  const chaveUsuario = usuarioId !== undefined ? String(usuarioId) : "";
+
+  useEffect(() => {
+    if (!montado) return;
+
+    const temSessao = Boolean(usuarioId) || temSessaoStorage;
+    if (!temSessao) {
+      router.push("/login");
+      return;
+    }
+
+    if (!usuarioId) return;
+
+    let ativo = true;
+    const chaveAtual = String(usuarioId);
+
+    async function carregarPlano() {
+      try {
+        const planos = await obterPlanosTreinoAPI(Number(usuarioId));
+        if (!ativo) return;
+
+        const lista = Array.isArray(planos) ? planos : [];
+        const escolhido =
+          (Number.isInteger(planoIdQuery) && planoIdQuery > 0
+            ? lista.find((p) => p.id === planoIdQuery)
+            : null) ||
+          lista.find((p) => p.ativo) ||
+          lista[0] ||
+          null;
+
+        setResultado({
+          chaveUsuario: chaveAtual,
+          plano: escolhido,
+          erro: null,
+        });
+      } catch (e) {
+        if (!ativo) return;
+        setResultado({
+          chaveUsuario: chaveAtual,
+          plano: null,
+          erro:
+            e instanceof Error
+              ? e.message
+              : "Não foi possível carregar os exercícios deste treino.",
+        });
+      }
+    }
+
+    carregarPlano();
+
+    return () => {
+      ativo = false;
+    };
+  }, [montado, usuarioId, temSessaoStorage, planoIdQuery, router]);
+
+  const resultadoAtual =
+    chaveUsuario && resultado?.chaveUsuario === chaveUsuario ? resultado : null;
+  const carregando = !montado || (Boolean(chaveUsuario) && !resultadoAtual);
+  const erro = resultadoAtual?.erro ?? null;
+  const planoTreino = resultadoAtual?.plano ?? null;
+
+  const divisoes = obterDivisoesDoPlano(planoTreino);
+  const divisaoAtual =
+    divisoes.find((d) => d.dia === diaAlvo) || divisoes[0] || null;
+  const diaEfetivo = divisaoAtual?.dia ?? diaAlvo;
+
+  const letraAtual = divisaoAtual?.letra || gerarLetraDia(diaEfetivo);
+  const codigoTreino = divisaoAtual?.codigo || `Treino ${letraAtual}`;
+  const tituloDia =
+    divisaoAtual?.titulo &&
+    divisaoAtual.titulo.trim().toLowerCase() !==
+      codigoTreino.trim().toLowerCase()
+      ? divisaoAtual.titulo.trim()
+      : null;
+
+  const exercicios = divisaoAtual?.exercicios ?? [];
+  const totalConcluidos = exercicios.filter((item, idx) =>
+    Boolean(concluidos[chaveChaveExercicio(item, idx)]),
+  ).length;
+
+  function marcarDiaComoFeito() {
+    if (usuarioId === undefined) return;
+    const chaveStorage = montarChaveTreinoConcluido(
+      usuarioId,
+      planoTreino?.id,
+      diaEfetivo,
+    );
+    localStorage.setItem(chaveStorage, new Date().toISOString());
+  }
+
+  function rolarParaBotaoConcluir() {
+    requestAnimationFrame(() => {
+      botaoConcluirTreinoRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+  }
+
+  function handleIniciarTreino() {
+    setTreinoIniciado(true);
+    setProntoParaConcluirTreino(false);
+  }
+
+  function handleReiniciarTreino() {
+    setConcluidos({});
+    setTreinoIniciado(false);
+    setProntoParaConcluirTreino(false);
+  }
+
+  function handleAlternarConclusao(chave: string) {
+    if (!treinoIniciado || exercicios.length === 0) return;
+
+    const chavesExercicios = exercicios.map((item, idx) =>
+      chaveChaveExercicio(item, idx),
+    );
+    const jaEstavaConcluido = Boolean(concluidos[chave]);
+    const proximoEstado = {
+      ...concluidos,
+      [chave]: !jaEstavaConcluido,
+    };
+
+    setConcluidos(proximoEstado);
+
+    const algumConcluido = chavesExercicios.some((k) =>
+      Boolean(proximoEstado[k]),
+    );
+    const todosConcluidosAgora = chavesExercicios.every((k) =>
+      Boolean(proximoEstado[k]),
+    );
+
+    if (algumConcluido) {
+      setProntoParaConcluirTreino(true);
+      marcarDiaComoFeito();
+
+      if (!jaEstavaConcluido && todosConcluidosAgora) {
+        rolarParaBotaoConcluir();
+      }
+    } else {
+      setProntoParaConcluirTreino(false);
+    }
+  }
+
+  function handleConcluirTreino() {
+    marcarDiaComoFeito();
+    router.push("/area-aluno");
+  }
+
+  if (!montado) return null;
+
+  return (
+    <PaginaInterna
+      voltar={{ href: "/area-aluno", rotulo: "Voltar para Área do Aluno" }}
+      titulo={tituloDia ? `${codigoTreino} — ${tituloDia}` : codigoTreino}
+      subtitulo={
+        planoTreino?.nome
+          ? `${planoTreino.nome} • ${exercicios.length} ${
+              exercicios.length === 1 ? "exercício" : "exercícios"
+            }`
+          : "Acompanhe a execução e o progresso dos exercícios deste treino."
+      }
+    >
+      <Cartao titulo={`Exercícios — ${codigoTreino}`} classeCabecalho="mb-5">
+        {carregando ? (
+          <p className="py-4 text-base text-gray-800">
+            Carregando exercícios do treino...
+          </p>
+        ) : erro ? (
+          <p className="py-4 text-base font-medium text-red-700">{erro}</p>
+        ) : !divisaoAtual || exercicios.length === 0 ? (
+          <div className="py-4 text-base text-gray-800">
+            <p className="font-semibold text-dark">
+              Nenhum exercício encontrado para este treino.
+            </p>
+            <p className="mt-1 text-sm font-medium text-gray-700">
+              Volte para a Área do Aluno para escolher outra divisão.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {/* Barra de controle: Iniciar treino / Concluir treino */}
+            <div className="flex flex-col justify-between gap-3 border border-gray-200 bg-gray-50 p-4 sm:flex-row sm:items-center">
+              <div>
+                <p className="text-base font-bold text-dark">
+                  {prontoParaConcluirTreino
+                    ? "Treino pronto para concluir"
+                    : treinoIniciado
+                      ? "Treino em andamento"
+                      : "Treino ainda não iniciado"}
+                </p>
+                <p className="mt-0.5 text-sm font-medium text-gray-800">
+                  {prontoParaConcluirTreino
+                    ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
+                        exercicios.length === 1 ? "exercício" : "exercícios"
+                      } — clique em Concluir treino para voltar.`
+                    : treinoIniciado
+                      ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
+                          exercicios.length === 1 ? "exercício" : "exercícios"
+                        }`
+                      : "Clique em Iniciar treino para liberar a marcação de conclusão de cada exercício."}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {!treinoIniciado ? (
+                  <button
+                    type="button"
+                    onClick={handleIniciarTreino}
+                    className="cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+                  >
+                    Iniciar treino
+                  </button>
+                ) : prontoParaConcluirTreino ? (
+                  <button
+                    ref={botaoConcluirTreinoRef}
+                    type="button"
+                    onClick={handleConcluirTreino}
+                    className="cursor-pointer scroll-mt-24 bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+                  >
+                    Concluir treino
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleReiniciarTreino}
+                    className="cursor-pointer border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 transition-colors hover:bg-gray-100"
+                  >
+                    Reiniciar sessão
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Lista de exercícios */}
+            <ol className="space-y-3.5">
+              {exercicios.map((item, indice) => {
+                const chave = chaveChaveExercicio(item, indice);
+                const concluido = Boolean(concluidos[chave]);
+                const nomeExercicio =
+                  item.exercicio?.nome || `Exercício #${item.exercicioId}`;
+                const grupoMuscular =
+                  item.exercicio?.grupoMuscular ||
+                  "Grupo muscular não informado";
+                const descricaoExecucao = obterDescricaoExecucao(item);
+
+                return (
+                  <li
+                    key={chave}
+                    className={`border p-4 transition-colors ${
+                      concluido
+                        ? "border-gray-300 bg-gray-200/80 text-gray-700"
+                        : "border-gray-200 bg-white"
+                    }`}
+                  >
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                      <div>
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <h2 className="text-lg font-bold text-dark">
+                            {item.ordem ?? indice + 1}. {nomeExercicio}
+                          </h2>
+                          <span className="text-sm font-semibold text-gray-800">
+                            • {grupoMuscular}
+                          </span>
+                        </div>
+
+                        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-gray-800">
+                          <span>
+                            <strong className="font-bold text-dark">
+                              Séries:
+                            </strong>{" "}
+                            {item.series}
+                          </span>
+                          <span>
+                            <strong className="font-bold text-dark">
+                              Repetições:
+                            </strong>{" "}
+                            {item.repeticoes}
+                          </span>
+                          {item.carga && item.carga.trim() && (
+                            <span>
+                              <strong className="font-bold text-dark">
+                                Carga:
+                              </strong>{" "}
+                              {item.carga.trim()}
+                            </span>
+                          )}
+                          <span>
+                            <strong className="font-bold text-dark">
+                              Descanso:
+                            </strong>{" "}
+                            {formatarDescanso(item.descansoSeg)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Botão Concluir exercício: disponível apenas após Iniciar treino */}
+                      {treinoIniciado ? (
+                        <button
+                          type="button"
+                          onClick={() => handleAlternarConclusao(chave)}
+                          className={`shrink-0 cursor-pointer px-4 py-2 text-sm font-semibold transition-colors ${
+                            concluido
+                              ? "border border-gray-400 bg-gray-300 text-gray-800 hover:bg-gray-400/70"
+                              : "bg-brand text-white hover:bg-[#6d28d9]"
+                          }`}
+                        >
+                          {concluido
+                            ? "Exercício concluído"
+                            : "Concluir exercício"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          title="Inicie o treino para concluir exercícios"
+                          className="shrink-0 cursor-not-allowed border border-gray-300 bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-500"
+                        >
+                          Concluir exercício
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Descrição sobre a execução do exercício */}
+                    <div className="mt-3.5 border-t border-gray-300/80 pt-3">
+                      <p className="text-base font-bold text-dark">
+                        Como executar:
+                      </p>
+                      <p className="mt-1 whitespace-pre-line text-base leading-7 font-medium text-dark">
+                        {descricaoExecucao}
+                      </p>
+                    </div>
+
+                    {item.observacoes && item.observacoes.trim() && (
+                      <p className="mt-2.5 border-l-2 border-gray-400 pl-3 text-sm font-semibold text-gray-800">
+                        {item.observacoes.trim()}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        )}
+      </Cartao>
+    </PaginaInterna>
+  );
+}
