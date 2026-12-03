@@ -12,11 +12,14 @@ const moeda = new Intl.NumberFormat("pt-BR", {
 });
 
 export default function ProdutoCard({ produto }: { produto: Produto }) {
-  // Sem imagem (ou se ela falhar), mostra um ícone no lugar
   const [imagemFalhou, setImagemFalhou] = useState(false);
-  const mostrarImagem = produto.imagem && !imagemFalhou;
+  const mostrarImagem = Boolean(produto.imagem) && !imagemFalhou;
   const { itens, adicionar } = useCarrinho();
   const noCarrinho = itens.find((i) => i.id === produto.id)?.quantidade ?? 0;
+  const semEstoque =
+    typeof produto.estoque === "number" && produto.estoque <= 0;
+  const atingiuLimiteEstoque =
+    typeof produto.estoque === "number" && noCarrinho >= produto.estoque;
 
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl bg-white p-4 shadow-md">
@@ -30,6 +33,7 @@ export default function ProdutoCard({ produto }: { produto: Produto }) {
             src={produto.imagem!}
             alt=""
             fill
+            unoptimized
             sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
             className="object-contain p-3"
             onError={() => setImagemFalhou(true)}
@@ -65,10 +69,15 @@ export default function ProdutoCard({ produto }: { produto: Produto }) {
       </p>
       <button
         type="button"
+        disabled={semEstoque || atingiuLimiteEstoque}
         onClick={() => adicionar(produto.id)}
-        className="mt-3 cursor-pointer rounded-lg border border-brand px-3 py-2 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+        className="mt-3 cursor-pointer rounded-lg border border-brand px-3 py-2 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400 disabled:hover:bg-transparent disabled:hover:text-gray-400"
       >
-        Adicionar ao carrinho
+        {semEstoque
+          ? "Esgotado"
+          : atingiuLimiteEstoque
+            ? "Estoque máximo no carrinho"
+            : "Adicionar ao carrinho"}
       </button>
       {noCarrinho > 0 && (
         <Link

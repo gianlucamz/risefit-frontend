@@ -1071,3 +1071,176 @@ export async function atualizarPesoProgressoAPI(
         },
     );
 }
+
+
+export type CategoriaProdutoAPI =
+    | 'ROUPAS'
+    | 'SUPLEMENTOS'
+    | 'ACESSORIOS'
+    | 'CALCADOS'
+    | 'BOLSAS_E_MOCHILAS';
+
+export interface ProdutoAPI {
+    id: number;
+    nome: string;
+    descricao?: string | null;
+    categoria?: CategoriaProdutoAPI | string | null;
+    preco: string | number;
+    estoque: number;
+    urlImagem?: string | null;
+    ativo: boolean;
+    criadoEm?: string;
+    atualizadoEm?: string;
+}
+
+export async function obterProdutosAPI(
+    incluirInativos = false,
+): Promise<ProdutoAPI[]> {
+    const query = incluirInativos ? '?incluirInativos=true' : '';
+    const dados = await solicitarAPI<unknown>(`/products${query}`, {
+        method: 'GET',
+        cache: 'no-store',
+    });
+    return extrairLista<ProdutoAPI>(dados);
+}
+
+export interface CriarProdutoPayload {
+    nome: string;
+    descricao?: string;
+    categoria?: CategoriaProdutoAPI | string;
+    preco: number;
+    estoque: number;
+    urlImagem?: string;
+    arquivoImagem?: File | null;
+    ativo?: boolean;
+}
+
+export interface AtualizarProdutoPayload {
+    nome?: string;
+    descricao?: string | null;
+    categoria?: CategoriaProdutoAPI | string | null;
+    preco?: number;
+    estoque?: number;
+    urlImagem?: string | null;
+    arquivoImagem?: File | null;
+    ativo?: boolean;
+}
+
+function montarFormDataProduto(
+    dados: Record<string, string | number | boolean | null | undefined>,
+    arquivo?: File | null,
+): FormData {
+    const formData = new FormData();
+    for (const [chave, valor] of Object.entries(dados)) {
+        if (valor !== undefined && valor !== null) {
+            formData.append(chave, String(valor));
+        }
+    }
+    if (arquivo) {
+        formData.append('imagem', arquivo);
+    }
+    return formData;
+}
+
+async function enviarFormDataAPI<T>(
+    rota: string,
+    method: 'POST' | 'PATCH',
+    formData: FormData,
+): Promise<T> {
+    const response = await fetch(`${API_BASE_URL}${rota}`, {
+        method,
+        body: formData,
+    });
+
+    const texto = await response.text();
+    let dados: unknown;
+
+    if (texto) {
+        try {
+            dados = JSON.parse(texto);
+        } catch {
+            if (!response.ok) {
+                throw new Error(mensagemErroAPI(undefined, response.status));
+            }
+            throw new Error('O servidor retornou uma resposta inválida.');
+        }
+    }
+
+    if (!response.ok) {
+        throw new Error(mensagemErroAPI(dados, response.status));
+    }
+
+    return dados as T;
+}
+
+export async function criarProdutoAPI(
+    payload: CriarProdutoPayload,
+): Promise<ProdutoAPI> {
+    if (payload.arquivoImagem) {
+        const formData = montarFormDataProduto(
+            {
+                nome: payload.nome,
+                descricao: payload.descricao,
+                categoria: payload.categoria,
+                preco: payload.preco,
+                estoque: payload.estoque,
+                ativo: payload.ativo,
+            },
+            payload.arquivoImagem,
+        );
+        return enviarFormDataAPI<ProdutoAPI>('/products', 'POST', formData);
+    }
+
+    return solicitarAPI<ProdutoAPI>('/products', {
+        method: 'POST',
+        body: JSON.stringify({
+            nome: payload.nome,
+            descricao: payload.descricao,
+            categoria: payload.categoria,
+            preco: payload.preco,
+            estoque: payload.estoque,
+            urlImagem: payload.urlImagem,
+            ativo: payload.ativo,
+        }),
+    });
+}
+
+export async function atualizarProdutoAPI(
+    id: number,
+    payload: AtualizarProdutoPayload,
+): Promise<ProdutoAPI> {
+    if (payload.arquivoImagem) {
+        const formData = montarFormDataProduto(
+            {
+                nome: payload.nome,
+                descricao: payload.descricao,
+                categoria: payload.categoria,
+                preco: payload.preco,
+                estoque: payload.estoque,
+                urlImagem: payload.urlImagem,
+                ativo: payload.ativo,
+            },
+            payload.arquivoImagem,
+        );
+        return enviarFormDataAPI<ProdutoAPI>(`/products/${id}`, 'PATCH', formData);
+    }
+
+    return solicitarAPI<ProdutoAPI>(`/products/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+            nome: payload.nome,
+            descricao: payload.descricao,
+            categoria: payload.categoria,
+            preco: payload.preco,
+            estoque: payload.estoque,
+            urlImagem: payload.urlImagem,
+            ativo: payload.ativo,
+        }),
+    });
+}
+
+export async function excluirProdutoAPI(id: number): Promise<ProdutoAPI> {
+    return solicitarAPI<ProdutoAPI>(`/products/${id}`, {
+        method: 'DELETE',
+    });
+}

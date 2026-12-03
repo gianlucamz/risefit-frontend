@@ -28,9 +28,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" className={`${manrope.variable} ${anton.variable}`}>
-      <body className="font-sans pb-[calc(41px+env(safe-area-inset-bottom))] lg:pb-0">
+      <body className="flex min-h-screen flex-col font-sans">
         <Header />
-        {children}
+        <main className="flex-1">{children}</main>
         <Footer />
         <BarraInferior />
       </body>
