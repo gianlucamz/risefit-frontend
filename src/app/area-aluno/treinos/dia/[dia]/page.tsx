@@ -283,6 +283,9 @@ export default function TreinoDoDiaPage() {
   const [inicioTreinoMs, setInicioTreinoMs] = useState<number | null>(null);
 
   const [caloriasCardio, setCaloriasCardio] = useState("");
+  const [cardioRegistradoKcal, setCardioRegistradoKcal] = useState<
+    number | null
+  >(null);
   const [feedbackCardio, setFeedbackCardio] = useState<string | null>(null);
 
   const montado = useSyncExternalStore(
@@ -392,9 +395,17 @@ export default function TreinoDoDiaPage() {
       : null;
 
   const exercicios = divisaoAtual?.exercicios ?? [];
-  const totalConcluidos = exercicios.filter((item, idx) =>
+  const totalExerciciosConcluidos = exercicios.filter((item, idx) =>
     Boolean(concluidos[chaveChaveExercicio(item, idx)]),
   ).length;
+
+  const cardioConcluido = cardioRegistradoKcal !== null;
+  const cardioBloqueado = !treinoIniciado || cardioConcluido;
+
+  const temDivisaoAtiva = Boolean(divisaoAtual);
+  const totalItensSessao = temDivisaoAtiva ? exercicios.length + 1 : 1;
+  const totalItensConcluidos =
+    totalExerciciosConcluidos + (cardioConcluido ? 1 : 0);
 
   const totalKcalSemanaAtual =
     montado && usuarioId !== undefined
@@ -427,6 +438,9 @@ export default function TreinoDoDiaPage() {
     setInicioTreinoMs(Date.now());
     setTreinoIniciado(true);
     setProntoParaConcluirTreino(false);
+    setCardioRegistradoKcal(null);
+    setCaloriasCardio("");
+    setFeedbackCardio(null);
   }
 
   function handleReiniciarTreino() {
@@ -434,6 +448,9 @@ export default function TreinoDoDiaPage() {
     setTreinoIniciado(false);
     setInicioTreinoMs(null);
     setProntoParaConcluirTreino(false);
+    setCardioRegistradoKcal(null);
+    setCaloriasCardio("");
+    setFeedbackCardio(null);
   }
 
   function handleAlternarConclusao(chave: string) {
@@ -450,18 +467,20 @@ export default function TreinoDoDiaPage() {
 
     setConcluidos(proximoEstado);
 
-    const algumConcluido = chavesExercicios.some((k) =>
+    const algumExercicioConcluido = chavesExercicios.some((k) =>
       Boolean(proximoEstado[k]),
     );
-    const todosConcluidosAgora = chavesExercicios.every((k) =>
+    const todosExerciciosConcluidosAgora = chavesExercicios.every((k) =>
       Boolean(proximoEstado[k]),
     );
+    const todosItensConcluidosAgora =
+      todosExerciciosConcluidosAgora && cardioConcluido;
 
-    if (algumConcluido) {
+    if (algumExercicioConcluido || cardioConcluido) {
       setProntoParaConcluirTreino(true);
       marcarDiaComoFeito();
 
-      if (!jaEstavaConcluido && todosConcluidosAgora) {
+      if (!jaEstavaConcluido && todosItensConcluidosAgora) {
         rolarParaBotaoConcluir();
       }
     } else {
@@ -485,7 +504,7 @@ export default function TreinoDoDiaPage() {
 
   function handleRegistrarCardio(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (usuarioId === undefined) return;
+    if (!treinoIniciado || cardioConcluido || usuarioId === undefined) return;
 
     const valorNumerico = Number(caloriasCardio.replace(",", "."));
     if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) {
@@ -501,10 +520,21 @@ export default function TreinoDoDiaPage() {
       tipo: "cardio",
     });
 
+    marcarDiaComoFeito();
+    setCardioRegistradoKcal(kcalArredondadas);
     setCaloriasCardio("");
+    setProntoParaConcluirTreino(true);
     setFeedbackCardio(
       `${kcalArredondadas} kcal adicionadas ao resumo da semana.`,
     );
+
+    const todosExerciciosJaConcluidos = exercicios.every((item, idx) =>
+      Boolean(concluidos[chaveChaveExercicio(item, idx)]),
+    );
+
+    if (todosExerciciosJaConcluidos) {
+      rolarParaBotaoConcluir();
+    }
   }
 
   if (!montado) return null;
@@ -553,13 +583,9 @@ export default function TreinoDoDiaPage() {
 
                   <p className="mt-0.5 text-sm font-medium text-gray-800">
                     {prontoParaConcluirTreino
-                      ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
-                          exercicios.length === 1 ? "exercício" : "exercícios"
-                        } — clique em Concluir treino para voltar.`
+                      ? `Concluídos: ${totalItensConcluidos} de ${totalItensSessao} itens — clique em Concluir treino para voltar.`
                       : treinoIniciado
-                        ? `Concluídos: ${totalConcluidos} de ${exercicios.length} ${
-                            exercicios.length === 1 ? "exercício" : "exercícios"
-                          }`
+                        ? `Concluídos: ${totalItensConcluidos} de ${totalItensSessao} itens`
                         : null}
                   </p>
                 </div>
@@ -594,7 +620,6 @@ export default function TreinoDoDiaPage() {
                 </div>
               </div>
 
-              {/* Lista de exercícios */}
               <ol className="space-y-3.5">
                 {exercicios.map((item, indice) => {
                   const chave = chaveChaveExercicio(item, indice);
@@ -682,7 +707,6 @@ export default function TreinoDoDiaPage() {
                         )}
                       </div>
 
-                      {/* Descrição sobre a execução do exercício */}
                       <div className="mt-3.5 border-t border-gray-300/80 pt-3">
                         <p className="text-base font-bold text-dark">
                           Como executar:
@@ -705,22 +729,49 @@ export default function TreinoDoDiaPage() {
           )}
         </Cartao>
 
-        {/* Função geral de Cardio (disponível em qualquer dia) */}
         <Cartao titulo="Cardio" classeCabecalho="mb-4">
-          <div className="border border-gray-200 bg-gray-50 p-4">
+          <div
+            className={`border p-4 transition-colors ${
+              cardioConcluido
+                ? "border-gray-300 bg-gray-200/80 text-gray-700"
+                : "border-gray-200 bg-gray-50"
+            }`}
+          >
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <div>
-                <p className="text-base font-bold text-dark">
-                  Registrar calorias de cardio
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="text-base font-bold text-dark">
+                    Registrar calorias de cardio
+                  </p>
+                  {cardioConcluido && (
+                    <span
+                      aria-label="Cardio concluído"
+                      title="Cardio concluído"
+                      className="inline-flex items-center text-brand"
+                    >
+                      <svg
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      >
+                        <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+                      </svg>
+                    </span>
+                  )}
+                </div>
                 <p className="mt-0.5 text-sm font-medium text-gray-800">
-                  Informe quantas kcal você perdeu. O total é somado na semana e
-                  reinicia automaticamente quando vira a semana.
+                  {!treinoIniciado
+                    ? "Inicie o treino para informar quantas kcal você perdeu no cardio."
+                    : cardioConcluido
+                      ? `Cardio concluído (${cardioRegistradoKcal} kcal registradas).`
+                      : "Informe quantas kcal você perdeu."}
                 </p>
               </div>
-              <span className="text-sm font-bold text-gray-800">
-                Acumulado na semana: {totalKcalSemanaAtual} kcal
-              </span>
             </div>
 
             <form
@@ -736,20 +787,48 @@ export default function TreinoDoDiaPage() {
                 min="1"
                 step="1"
                 inputMode="numeric"
-                placeholder="Ex.: 250 (kcal)"
+                disabled={cardioBloqueado}
+                placeholder={
+                  cardioConcluido
+                    ? `${cardioRegistradoKcal} kcal registradas`
+                    : "Ex.: 250 (kcal)"
+                }
                 value={caloriasCardio}
                 onChange={(e) => {
                   setCaloriasCardio(e.target.value);
                   if (feedbackCardio) setFeedbackCardio(null);
                 }}
-                className="w-full border border-gray-300 bg-white px-3.5 py-2.5 text-sm font-medium text-dark placeholder:text-gray-500 focus:border-brand focus:outline-none sm:max-w-xs"
+                className={`w-full border px-3.5 py-2.5 text-sm font-medium focus:outline-none sm:max-w-xs ${
+                  cardioBloqueado
+                    ? "cursor-not-allowed border-gray-300 bg-gray-100 text-gray-500 placeholder:text-gray-500"
+                    : "border-gray-300 bg-white text-dark placeholder:text-gray-500 focus:border-brand"
+                }`}
               />
-              <button
-                type="submit"
-                className="shrink-0 cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
-              >
-                Adicionar kcal
-              </button>
+              {cardioConcluido ? (
+                <button
+                  type="button"
+                  disabled
+                  className="shrink-0 cursor-not-allowed border border-gray-400 bg-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-800"
+                >
+                  Cardio concluído
+                </button>
+              ) : !treinoIniciado ? (
+                <button
+                  type="button"
+                  disabled
+                  title="Inicie o treino para adicionar kcal de cardio"
+                  className="shrink-0 cursor-not-allowed border border-gray-300 bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-500"
+                >
+                  Adicionar kcal
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="shrink-0 cursor-pointer bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#6d28d9]"
+                >
+                  Adicionar kcal
+                </button>
+              )}
             </form>
 
             {feedbackCardio && (
