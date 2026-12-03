@@ -1,17 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import ProdutoCard from "./ProdutoCard";
 import SomenteVisitante from "./SomenteVisitante";
 import {
   categorias,
-  maisVendidosIds,
-  novidadesIds,
-  produtos,
+  mapearProdutoAPI,
   type CategoriaId,
   type Produto,
 } from "@/data/produtos";
+import { obterProdutosAPI } from "@/services/api";
 
 function normalizar(texto: string) {
   return texto
@@ -20,29 +19,83 @@ function normalizar(texto: string) {
     .toLowerCase();
 }
 
-function porIds(ids: number[]): Produto[] {
-  return ids
-    .map((id) => produtos.find((p) => p.id === id))
-    .filter((p): p is Produto => Boolean(p));
-}
-
 const linkSidebar =
   "block text-left text-xs text-gray-700 transition-colors hover:text-brand";
 
 export default function LojaCatalogo() {
+  const [produtosAPI, setProdutosAPI] = useState<Produto[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [categoria, setCategoria] = useState<CategoriaId | null>(null);
+
+  const carregarProdutos = useCallback(async () => {
+    setCarregando(true);
+    setErro(null);
+    try {
+      const lista = await obterProdutosAPI(false);
+      setProdutosAPI(lista.map(mapearProdutoAPI));
+    } catch (err) {
+      setErro(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível carregar os produtos da loja.",
+      );
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    async function buscarInicial() {
+      try {
+        const lista = await obterProdutosAPI(false);
+        if (!cancelado) {
+          setProdutosAPI(lista.map(mapearProdutoAPI));
+          setErro(null);
+        }
+      } catch (err) {
+        if (!cancelado) {
+          setErro(
+            err instanceof Error
+              ? err.message
+              : "Não foi possível carregar os produtos da loja.",
+          );
+        }
+      } finally {
+        if (!cancelado) {
+          setCarregando(false);
+        }
+      }
+    }
+
+    void buscarInicial();
+
+    return () => {
+      cancelado = true;
+    };
+  }, []);
 
   const filtrando = busca.trim() !== "" || categoria !== null;
 
   const resultados = useMemo(() => {
     const termo = normalizar(busca.trim());
-    return produtos.filter(
+    return produtosAPI.filter(
       (p) =>
         (!categoria || p.categoria === categoria) &&
-        (!termo || normalizar(p.nome).includes(termo)),
+        (!termo ||
+          normalizar(p.nome).includes(termo) ||
+          (p.descricao ? normalizar(p.descricao).includes(termo) : false)),
     );
-  }, [busca, categoria]);
+  }, [produtosAPI, busca, categoria]);
+
+  const maisVendidos = useMemo(() => produtosAPI.slice(0, 4), [produtosAPI]);
+  const novidades = useMemo(() => {
+    if (produtosAPI.length <= 4) return produtosAPI;
+    return [...produtosAPI].slice(-4);
+  }, [produtosAPI]);
 
   function limparFiltros() {
     setBusca("");
@@ -51,7 +104,6 @@ export default function LojaCatalogo() {
 
   return (
     <div className="lg:grid lg:grid-cols-[256px_1fr]">
-      {/* ============ SIDEBAR (desktop) ============ */}
       <aside className="hidden border-r border-gray-200 bg-white lg:block">
         <nav
           aria-label="Navegação da loja"
@@ -70,7 +122,6 @@ export default function LojaCatalogo() {
               </a>
             </li>
             <li>
-              {/* Ainda não existe a seção "em alta": por enquanto leva aos mais vendidos */}
               <a href="#mais-vendidos" className={linkSidebar}>
                 Produtos em Alta
               </a>
@@ -127,9 +178,8 @@ export default function LojaCatalogo() {
         </nav>
       </aside>
 
-      {/* ============ CONTEÚDO ============ */}
       <div className="min-w-0 px-6 py-10 lg:px-12 lg:py-14">
-        <div className="mx-auto max-w-[1100px]">
+        <div className="mx-auto max-w-275">
           <h1 className="text-center text-3xl font-extrabold uppercase tracking-tight text-dark sm:text-4xl lg:text-5xl">
             Equipamentos e suplementos
           </h1>
@@ -138,8 +188,7 @@ export default function LojaCatalogo() {
             seus objetivos com qualidade e confiança
           </p>
 
-          {/* Busca */}
-          <div className="mx-auto mt-12 flex max-w-[640px] items-center gap-3 rounded-lg border border-gray-200 bg-white px-5 py-4 shadow-sm focus-within:border-brand">
+          <div className="mx-auto mt-12 flex max-w-160 items-center gap-3 rounded-lg border border-gray-200 bg-white px-5 py-4 shadow-sm focus-within:border-brand">
             <svg
               width="22"
               height="22"
@@ -165,7 +214,7 @@ export default function LojaCatalogo() {
             />
           </div>
 
-          {/* Categorias no celular (a sidebar só aparece no desktop) */}
+          {/* Categorias no celular */}
           <div
             className="-mx-6 mt-6 flex gap-2 overflow-x-auto px-6 pb-1 lg:hidden"
             role="group"
@@ -188,7 +237,27 @@ export default function LojaCatalogo() {
             ))}
           </div>
 
-          {filtrando ? (
+          {carregando ? (
+            <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-72 animate-pulse rounded-2xl bg-white p-4 shadow-md"
+                />
+              ))}
+            </div>
+          ) : erro ? (
+            <div className="mt-12 rounded-2xl bg-white p-8 text-center shadow-sm">
+              <p className="text-sm font-medium text-red-600">{erro}</p>
+              <button
+                type="button"
+                onClick={carregarProdutos}
+                className="mt-4 cursor-pointer rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          ) : filtrando ? (
             <Secao titulo="Resultados" id="resultados">
               {resultados.length > 0 ? (
                 <Grade lista={resultados} />
@@ -205,13 +274,17 @@ export default function LojaCatalogo() {
                 </p>
               )}
             </Secao>
+          ) : produtosAPI.length === 0 ? (
+            <p className="mt-12 rounded-2xl bg-white p-8 text-center text-sm text-gray-600 shadow-sm">
+              Nenhum produto disponível no momento.
+            </p>
           ) : (
             <>
               <Secao titulo="Mais Vendidos" id="mais-vendidos">
-                <Grade lista={porIds(maisVendidosIds)} />
+                <Grade lista={maisVendidos} />
               </Secao>
               <Secao titulo="Novidades na RiseFit" id="novidades">
-                <Grade lista={porIds(novidadesIds)} />
+                <Grade lista={novidades} />
               </Secao>
             </>
           )}

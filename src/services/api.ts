@@ -1071,3 +1071,26 @@ export async function atualizarPesoProgressoAPI(
         },
     );
 }
+
+export interface ProdutoAPI {
+    id: number;
+    nome: string;
+    descricao?: string | null;
+    preco: string | number;
+    estoque: number;
+    urlImagem?: string | null;
+    ativo: boolean;
+    criadoEm?: string;
+    atualizadoEm?: string;
+}
+
+export async function obterProdutosAPI(
+    incluirInativos = false,
+): Promise<ProdutoAPI[]> {
+    const query = incluirInativos ? '?incluirInativos=true' : '';
+    const dados = await solicitarAPI<unknown>(`/products${query}`, {
+        method: 'GET',
+        cache: 'no-store',
+    });
+    return extrairLista<ProdutoAPI>(dados);
+}

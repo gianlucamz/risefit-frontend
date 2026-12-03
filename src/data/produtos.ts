@@ -1,22 +1,23 @@
+import type { ProdutoAPI } from "@/services/api";
+
 export type CategoriaId =
   | "roupas"
   | "suplementos"
   | "acessorios"
   | "calcados"
   | "bolsas";
- 
+
 export type Produto = {
   id: number;
   nome: string;
+  descricao?: string | null;
   preco: number;
+  estoque?: number;
   categoria: CategoriaId;
-  // Caminho da imagem em /public (ex.: "/design/produto-whey.png").
-  // Sem imagem, o card mostra um ícone no lugar.
   imagem?: string;
-  // Variação exibida no carrinho (ex.: "600 ml • Preta").
   detalhe?: string;
 };
- 
+
 export const categorias: { id: CategoriaId; rotulo: string }[] = [
   { id: "roupas", rotulo: "Roupas" },
   { id: "suplementos", rotulo: "Suplementos" },
@@ -24,8 +25,7 @@ export const categorias: { id: CategoriaId; rotulo: string }[] = [
   { id: "calcados", rotulo: "Calçados" },
   { id: "bolsas", rotulo: "Bolsas e mochilas" },
 ];
- 
-// Produtos de DEMONSTRAÇÃO (iguais ao layout). Troque pelos dados reais da API (/products) quando houver.
+
 export const produtos: Produto[] = [
   {
     id: 1,
@@ -60,11 +60,78 @@ export const produtos: Produto[] = [
     imagem: "/design/produto-creatina.png",
   },
 ];
- 
-// Ids exibidos em cada seção da página
+
 export const maisVendidosIds = [1, 2, 3, 4];
 export const novidadesIds = [1, 2, 3, 4];
 
 export function produtoPorId(id: number) {
   return produtos.find((p) => p.id === id);
+}
+
+function inferirCategoriaProduto(nome: string, descricao?: string | null): CategoriaId {
+  const texto = `${nome} ${descricao ?? ""}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  if (
+    texto.includes("whey") ||
+    texto.includes("creatina") ||
+    texto.includes("pre-treino") ||
+    texto.includes("pré-treino") ||
+    texto.includes("suplement") ||
+    texto.includes("goma")
+  ) {
+    return "suplementos";
+  }
+
+  if (
+    texto.includes("camiseta") ||
+    texto.includes("camisa") ||
+    texto.includes("dry fit") ||
+    texto.includes("bermuda") ||
+    texto.includes("legging") ||
+    texto.includes("regata")
+  ) {
+    return "roupas";
+  }
+
+  if (
+    texto.includes("tenis") ||
+    texto.includes("tênis") ||
+    texto.includes("calcad") ||
+    texto.includes("calçad")
+  ) {
+    return "calcados";
+  }
+
+  if (texto.includes("mochila") || texto.includes("bolsa")) {
+    return "bolsas";
+  }
+
+  return "acessorios";
+}
+
+export function mapearProdutoAPI(item: ProdutoAPI): Produto {
+  const precoNumero = Number(item.preco);
+  const urlImagemLimpa =
+    typeof item.urlImagem === "string" && item.urlImagem.trim()
+      ? item.urlImagem.trim()
+      : undefined;
+
+  return {
+    id: item.id,
+    nome: item.nome.trim(),
+    descricao: item.descricao ?? null,
+    preco: Number.isFinite(precoNumero) ? precoNumero : 0,
+    estoque: typeof item.estoque === "number" ? item.estoque : 0,
+    categoria: inferirCategoriaProduto(item.nome, item.descricao),
+    imagem: urlImagemLimpa,
+    detalhe:
+      typeof item.estoque === "number"
+        ? item.estoque > 0
+          ? `${item.estoque} un. em estoque`
+          : "Sem estoque"
+        : undefined,
+  };
 }
