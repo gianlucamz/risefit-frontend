@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Estrelas from "@/components/Estrelas";
-import ProdutoAvaliacoes from "@/components/ProdutoAvaliacoes";
+import ProdutoAvaliacoesSecao from "@/components/ProdutoAvaliacoesSecao";
 import ProdutoCompra from "@/components/ProdutoCompra";
 import { detalhesProduto } from "@/data/produtoDetalhes";
 import {
@@ -103,7 +103,6 @@ export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
   const { produto, detalhes, relacionados } = achado;
 
   const parcelas = parcelamento(produto.preco);
-  const nota = detalhes.avaliacao.toFixed(1);
 
   return (
     <main className="bg-white px-5 pt-6 pb-12 lg:px-6 lg:pt-25 lg:pb-18">
@@ -174,27 +173,12 @@ export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
               </div>
             </section>
 
-            <section
-              className="order-5 lg:mt-14 lg:px-7"
-              aria-labelledby="titulo-avaliacoes"
-            >
-              <h2
-                id="titulo-avaliacoes"
-                className="text-xl font-bold text-dark uppercase lg:text-[22px]"
-              >
-                Avaliações
-              </h2>
-              <div className="mt-2 flex items-center gap-3">
-                <span className="text-5xl font-semibold text-dark">{nota}</span>
-                <Estrelas nota={detalhes.avaliacao} tamanho={44} />
-              </div>
-              <p className="mt-1 text-[15px] text-gray-500">
-                ({detalhes.totalAvaliacoes} Avaliações)
-              </p>
-              <div className="lg:-ml-2">
-                <ProdutoAvaliacoes avaliacoes={detalhes.avaliacoes} />
-              </div>
-            </section>
+            <ProdutoAvaliacoesSecao
+              produtoId={produto.id}
+              avaliacaoInicial={detalhes.avaliacao}
+              totalInicial={detalhes.totalAvaliacoes}
+              avaliacoesIniciais={detalhes.avaliacoes}
+            />
           </div>
 
           <div className="contents lg:block">

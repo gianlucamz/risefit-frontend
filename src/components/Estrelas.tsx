@@ -12,7 +12,7 @@ export default function Estrelas({
     <span
       role="img"
       aria-label={`Nota ${nota.toFixed(1).replace(".", ",")} de 5`}
-      className={`inline-flex items-center gap-[2px] text-brand ${className}`}
+      className={`inline-flex items-center gap-0.5 text-brand ${className}`}
     >
       {[0, 1, 2, 3, 4].map((i) => {
         const preenchido = Math.max(0, Math.min(1, nota - i));
