@@ -23,7 +23,6 @@ interface AvaliacaoItemExibicao {
   nome: string;
   nota: number;
   texto: string;
-  util: number;
   atualizadoEm?: string;
 }
 
@@ -49,7 +48,6 @@ function mapearAvaliacaoAPI(item: AvaliacaoAPI): AvaliacaoItemExibicao | null {
     nome: item.usuario?.nome?.trim() || `Usuário #${item.usuarioId}`,
     nota: Number(item.nota) || 5,
     texto,
-    util: 0,
     atualizadoEm: comentarioObj?.atualizadoEm ?? item.atualizadoEm,
   };
 }
@@ -85,7 +83,6 @@ export default function ProdutoAvaliacoes({
   const [itensAPI, setItensAPI] = useState<AvaliacaoItemExibicao[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [verTodas, setVerTodas] = useState(false);
-  const [uteis, setUteis] = useState<Record<string, boolean>>({});
 
   // Formulário de nova avaliação / atualização
   const [notaForm, setNotaForm] = useState<number>(5);
@@ -165,7 +162,6 @@ export default function ProdutoAvaliacoes({
       nome: a.nome,
       nota: a.nota,
       texto: a.texto,
-      util: a.util,
     }));
   }, [itensAPI, carregando, avaliacoesIniciais]);
 
@@ -433,7 +429,6 @@ export default function ProdutoAvaliacoes({
       ) : (
         <ul className="mt-8 space-y-8">
           {listaVisivel.map((a) => {
-            const marcado = Boolean(uteis[a.chave]);
             const ehAutor =
               usuarioIdNumerico !== null &&
               a.autorId !== undefined &&
@@ -525,34 +520,6 @@ export default function ProdutoAvaliacoes({
                     {a.texto}
                   </p>
                 )}
-
-                <button
-                  type="button"
-                  aria-pressed={marcado}
-                  onClick={() =>
-                    setUteis((u) => ({ ...u, [a.chave]: !u[a.chave] }))
-                  }
-                  className={`mt-3 inline-flex h-8.5 cursor-pointer items-center gap-2 rounded-lg border px-5 text-sm transition-colors ${
-                    marcado
-                      ? "border-brand text-brand"
-                      : "border-gray-300 text-dark hover:border-brand"
-                  }`}
-                >
-                  É útil
-                  <svg
-                    width="17"
-                    height="16"
-                    viewBox="0 0 24 22"
-                    fill={marcado ? "currentColor" : "none"}
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M7 10v11H2V10zM7 10l4.5-8.5c1.5 0 2.5 1.2 2.2 2.8L13 9h6.5a2.2 2.2 0 0 1 2.1 2.7l-1.8 7.6A2.2 2.2 0 0 1 17.7 21H7" />
-                  </svg>
-                  ({a.util + (marcado ? 1 : 0)})
-                </button>
               </li>
             );
           })}
