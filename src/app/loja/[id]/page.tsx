@@ -14,6 +14,8 @@ import {
 } from "@/data/produtos";
 import { obterProdutosAPI } from "@/services/api";
 
+export const dynamic = "force-dynamic";
+
 export function generateStaticParams() {
   return produtosEstaticos.map((p) => ({ id: String(p.id) }));
 }
@@ -64,7 +66,6 @@ async function buscar(id: string) {
       avaliacao: detalhesBase?.avaliacao ?? 0,
       totalAvaliacoes: detalhesBase?.totalAvaliacoes ?? 0,
       avaliacoes: detalhesBase?.avaliacoes ?? [],
-      ficha: detalhesBase?.ficha ?? [],
     },
   };
 }
@@ -96,6 +97,15 @@ function parcelamento(preco: number) {
   return vezes > 1 ? { vezes, valor: preco / vezes } : null;
 }
 
+function deveDesativarOtimizacao(src: string): boolean {
+  return (
+    src.startsWith("http://") ||
+    src.startsWith("https://") ||
+    src.startsWith("blob:") ||
+    src.startsWith("data:")
+  );
+}
+
 export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
   const { id } = await params;
   const achado = await buscar(id);
@@ -104,6 +114,9 @@ export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
 
   const parcelas = parcelamento(produto.preco);
   const relacionadosExibidos = relacionados.slice(0, 6);
+  const imagemSemOtimizacao = produto.imagem
+    ? deveDesativarOtimizacao(produto.imagem)
+    : false;
 
   return (
     <main className="bg-white px-3 pt-5 pb-10 lg:px-4 lg:pt-20 lg:pb-14">
@@ -125,6 +138,7 @@ export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
                   alt={produto.nome}
                   fill
                   priority
+                  unoptimized={imagemSemOtimizacao}
                   sizes="(min-width: 1024px) 480px, 100vw"
                   className="object-contain"
                 />
@@ -154,6 +168,7 @@ export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
                       src={produto.imagem}
                       alt=""
                       fill
+                      unoptimized={imagemSemOtimizacao}
                       sizes="54px"
                       className="object-contain p-1"
                     />
@@ -218,27 +233,6 @@ export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
             </div>
           </section>
 
-          {detalhes.ficha.length > 0 && (
-            <section aria-labelledby="titulo-ficha">
-              <h2
-                id="titulo-ficha"
-                className="text-lg font-bold text-dark uppercase lg:text-xl"
-              >
-                Ficha técnica
-              </h2>
-              <dl className="mt-2.5 space-y-4 text-sm leading-5 text-dark">
-                {detalhes.ficha.map((bloco) => (
-                  <div key={bloco.titulo}>
-                    <dt className="font-semibold">{bloco.titulo}:</dt>
-                    {bloco.itens.map((item) => (
-                      <dd key={item}>- {item}</dd>
-                    ))}
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-
           <ProdutoAvaliacoesSecao
             produtoId={produto.id}
             avaliacaoInicial={detalhes.avaliacao}
@@ -268,6 +262,7 @@ export default async function ProdutoPage({ params }: PageProps<"/loja/[id]">) {
                               src={p.imagem}
                               alt=""
                               fill
+                              unoptimized={deveDesativarOtimizacao(p.imagem)}
                               sizes="(min-width: 1024px) 220px, 208px"
                               className="object-contain"
                             />
